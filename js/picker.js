@@ -29,7 +29,7 @@ export function openPicker({ title, items, multi, limit, selected = [], detail, 
   };
   const list = () => {
     const e = $('.pl'), y = e.scrollTop, hit = items.filter(i => (!q || norm(i.label).includes(norm(q))) && (!grp || i.group === grp) && passes(n => vals(i, n), sel, mode) && (lo == null || range.of(i) >= lo) && (hi == null || range.of(i) <= hi));
-    const by = sorts[keep.sort || 0]?.by; if (by) hit.sort(by);
+    const by = sorts[keep.sort || 0]?.by, last = i => (i.warn || (i.off && !i.star) ? 1 : 0); hit.sort(by || ((a, b) => last(a) - last(b))); // ตัวที่ติดเงื่อนไขหรือมีแล้วไปอยู่ท้ายรายการ
     e.innerHTML = `<p class="mut pn">${hit.length} รายการ</p>` + (hit.map(i => { const a = on.includes(i.id); return `<div class="pi${a ? ' on' : ''}${cur === i.id ? ' cur' : ''}">${multi ? `<label class="ck"><input type="checkbox" data-id="${esc(i.id)}"${a || i.star ? ' checked' : ''}${i.off ? ' disabled' : ''} aria-label="${esc(i.label)}"></label>` : ''}<button data-see="${esc(i.id)}"><span>${i.star ? '★ ' : ''}${esc(i.label)}</span><small>${esc([i.sub, i.off].filter(Boolean).join(' / '))}</small>${i.warn || i.note ? `<small class="wrn">⚠ ${esc(i.warn || i.note)}</small>` : ''}</button></div>`; }).join('') || '<p class="mut">ไม่พบรายการที่ตรงกับที่ค้นหา</p>'); e.scrollTop = y;
   };
   const right = () => {

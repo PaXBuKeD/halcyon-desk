@@ -23,7 +23,7 @@ export const spellOf = (db, n) => db.spellByName.get(norm(n));
 
 /** ตัวเลือกของ Feature แบบสะสม (Invocation, Maneuver, Metamagic, Plan ...) ชุดเดียวกับ Builder */
 export function optionPool(db, o) {
-  const fts = o.featureType || [], plan = o.planType || o.type;
+  const fts = o.featureType || [], plan = o.planType || (o.type === 'optional' ? '' : o.type); // type ของคำถามไม่ใช่ชนิดของตัวเลือก
   const list = db.campaign.otherOptions.filter(x => (plan ? x.type === plan : (x.featureType || []).some(f => fts.some(y => f === y || f.startsWith(y.split(':')[0]))) || (!x.featureType && fts.includes('EI') && x.type === 'Invocation')));
   return list.length || plan ? list : db.optionalfeatures.filter(x => (x.featureType || []).some(f => fts.includes(f))).map(x => ({ sheet: `${o.name}: ${x.name}`, name: x.name, source: x.source, type: o.name }));
 }
