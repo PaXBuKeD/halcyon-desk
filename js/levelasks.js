@@ -5,7 +5,7 @@ import { choicesAt, optionSpells, choiceOptions, featChoiceDefs, featExpertiseCo
 import { renderEntries } from './rules/render.js';
 import { formProblem } from './rules/wildshape.js';
 import { LEVEL5_ITEMS, PLUS1_WEAPONS } from './rules/magicitems.js';
-import { spellItem, spellHtml, weaponItem, weaponHtml, beastItem, beastHtml, ownText } from './items.js';
+import { r08, spellItem, spellHtml, weaponItem, weaponHtml, beastItem, beastHtml, ownText } from './items.js';
 import { companionOf, statHtml } from './statblock.js';
 import { choiceEntries } from './rest.js';
 import { listChoice, lastRow, optionPool, optionBook, bare, spellOf } from './levelup.js';
@@ -88,7 +88,7 @@ export function asksOf(db, s, st0, d0, st) {
     if (c.type === 'featureChoice') {
       const def = c.def, cur = lv.fc?.[def.id] || [], stem = def.id.replace(/\d+$/, ''), before = def.line ? d.levelRows.filter(r => r.index < row.index && r.clsName === cls).flatMap(r => Object.entries(r.lv.fc || {}).filter(([k]) => k !== def.id && k.replace(/\d+$/, '') === stem).flatMap(([, v]) => v || [])) : [], lists = choiceOptions(def, d, db).map(l => [...new Set(l)]), cc = { id: def.id, label: def.feature, c: { cls, sub: sc?._camp?.sheet, sc, level: row.classLevel } };
       const itemOf = o => { const w = def.weapons && R.masteryWeapons(db).find(x => x.name === o), sp = def.book && spellOf(db, o), off = before.includes(o) ? { off: 'เลือกไปแล้ว' } : {}; return w ? { ...weaponItem(db, w), id: o, ...off } : sp ? tagSpell(db, sp, off) : plain(o, listChoice(def) ? { sub: optionSpells(db, sc, def, o, row.classLevel).join(', '), ...off } : off); };
-      const detail = i => { const m = companionOf(db, def.id, i.id); if (i.data?.mastery) return weaponHtml(db, i.data); if (i.data?.level !== undefined) return spellHtml(db, i.data); return m ? statHtml(m, { sheet: s, cls, level: row.classLevel }, def.feature) : `<h3>${esc(i.label)}</h3><p class="mut">${esc(def.feature)}</p>${listChoice(def) ? spellList(optionSpells(db, sc, def, i.id, row.classLevel)) : ''}${body(choiceEntries(db, cc, i.id) || optionText(db, row, sc, i.id) || (def.replaces && optionText(db, row, sc, def.replaces)) || (listChoice(def) && optionText(db, row, sc, def.feature)))}`; };
+      const detail = i => { const m = companionOf(db, def.id, i.id); if (i.data?.mastery) return weaponHtml(db, i.data); if (i.data?.level !== undefined) return spellHtml(db, i.data); return m ? statHtml(m, { sheet: s, cls, level: row.classLevel }, def.feature) : `<h3>${esc(i.label)}</h3><p class="mut">${esc(def.feature)}</p>${r08(db, def.feature)}${listChoice(def) ? spellList(optionSpells(db, sc, def, i.id, row.classLevel)) : ''}${body(choiceEntries(db, cc, i.id) || optionText(db, row, sc, i.id) || (def.replaces && optionText(db, row, sc, def.replaces)) || (listChoice(def) && optionText(db, row, sc, def.feature)))}`; };
       if (def.book) lists.forEach((l, k) => push({ key: `fc.${def.id}.${k}`, title: `${def.feature} ${def.labels?.[k] || ''}`, items: l.map(itemOf), detail, picked: cur[k] ? [cur[k]] : [], set: ([v]) => { const n = [...(lv.fc?.[def.id] || [])]; n[k] = v; lv.fc = { ...lv.fc, [def.id]: n }; } }));
       else push({ key: 'fc.' + def.id, title: def.feature, soft: def.optional, hint: def.optional ? `ไม่เลือก = ใช้ ${def.replaces} ตามปกติ` : /Long Rest|Short/.test(def.note || '') ? 'เปลี่ยนได้ตอน Rest' : '', count: def.count || 1, items: (lists[0] || []).map(itemOf), detail, picked: cur.filter(Boolean), set: v => { lv.fc = { ...lv.fc, [def.id]: v }; } });
     }

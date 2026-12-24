@@ -1,7 +1,7 @@
 // อัปเวล: อ่าน Sheet กลับเป็นข้อมูลตัวละครของ Character Builder เพิ่ม 1 Level แล้วเขียนเฉพาะส่วนที่ต่างลง Sheet (ไม่แตะหน้าเว็บ เทสต์ใน Node ได้)
 import { norm, spellFilter } from './rules/data.js';
 import * as R from './rules/rules.js';
-import { choicesAt, choiceOptions, lineOf, optionSpells } from './rules/featurechoices.js';
+import { choicesAt, choiceOptions, lineOf, optionSpells, daemonSpells } from './rules/featurechoices.js';
 import { featureGroups, layoutFeatures } from './rules/sheetv4.js';
 import { build21Payload } from './rules/sheet21.js';
 import { featureNotes, classString } from './rules/sheet.js';
@@ -29,7 +29,7 @@ export function optionPool(db, o) {
 }
 export const optionBook = (db, o) => db.optionalfeatures.find(x => x.name === o.name && x.source === o.source);
 
-export const listChoice = def => !!def.spellOption || def.id === 'landType';
+export const listChoice = def => !!def.spellOption || ['landType', 'daemonSide'].includes(def.id);
 /** Sheet → ข้อมูลตัวละคร (st) ที่ engine ของ Builder ใช้ สิ่งที่ Sheet ไม่ได้จดไว้ปล่อยว่าง เพราะใช้แค่เทียบก่อนกับหลังอัป */
 export function stateOf(db, s) {
   const st = R.newCharacter(), warn = [], cls = parseClasses(db, s.cls, s.level), lines = s.lines, has = new Set(lines.map(l => norm(l.text)));
@@ -74,18 +74,19 @@ export function stateOf(db, s) {
     if (list.length) row.lv.options = { ...row.lv.options, [o.name]: [...(row.lv.options?.[o.name] || []), ...list] };
   }
 
-  // ---- ตัวเลือกที่กำหนดรายชื่อ Spell ของ Subclass (Land, Divine Affinity, Genie Kind, Vestige Spells, Harvest Aspect)
+  // ---- ตัวเลือกที่กำหนดรายชื่อ Spell ของ Subclass (Land, Divine Affinity, Genie Kind, Vestige Spells, Harvest Aspect, Fair and Foul)
   // อ่านจากบรรทัดในรายการ Feature ก่อน ไม่มีก็ดูว่า Spell ใน Sheet ตรงกับรายชื่อไหน ยังไม่รู้ = หน้าอัปเวลถาม
   for (const row of d.levelRows) { const sc = d.subclasses[row.clsName]; for (const def of choicesAt(row, sc)) if (listChoice(def)) {
-    const fit = l => v => norm(l.text) === norm(lineOf(def, v)) || (norm(l.text).includes(norm(def.feature)) && norm(l.text).includes(norm(v))), mine = new Set(s.spells.map(x => norm(x.name)));
-    const rate = def.options.map(v => { const n = optionSpells(db, sc, def, v, d.classLevels[row.clsName]); return { v, r: n.length ? n.filter(x => mine.has(norm(x))).length / n.length : 0 }; }).sort((a, b) => b.r - a.r);
+    const fit = l => v => norm(l.text) === norm(lineOf(def, v)) || (norm(l.text).includes(norm(def.feature)) && norm(l.text).includes(norm(v))), daemon = def.id === 'daemonSide', mine = new Set(s.spells.filter(x => !daemon || x.always).map(x => norm(x.name)));
+    // Daemonologist: Spellbook มี Spell ของทั้งสองฝ่าย ดูได้แค่ Cantrip ที่เป็นพื้นเทา
+    const rate = def.options.map(v => { const n = daemon ? daemonSpells(db, sc, v, d.classLevels.Wizard).cantrips : optionSpells(db, sc, def, v, d.classLevels[row.clsName]); return { v, r: n.length ? n.filter(x => mine.has(norm(x))).length / n.length : 0 }; }).sort((a, b) => b.r - a.r);
     const v = lines.map(l => def.options.find(fit(l))).find(Boolean) || (rate[0].r >= 0.5 && rate[0].r > rate[1].r ? rate[0].v : ''); if (v) row.lv.fc = { ...row.lv.fc, [def.id]: [v] }; else (st.choiceAsk = st.choiceAsk || []).push({ index: row.index, id: def.id });
   } }
 
   // ---- Spell
   d = R.derive(db, st); const home = Object.fromEntries(d.classOrder.map(c => [c, st.levels.find(l => l.cls === c)])), cas = d.spellcasting;
   const inList = (c, n) => { const x = spellOf(db, n); return !!x && spellFilter(db, `class=${c.listClass}`).includes(x); };
-  const own = freeSpells(db, s, d), always = [...s.spells.filter(x => x.always).map(x => x.name), ...own.values()];
+  const own = freeSpells(db, s, d, st.speciesAsk), always = [...s.spells.filter(x => x.always).map(x => x.name), ...own.values()];
   for (const x of s.spells.filter(x => !x.always && !own.has(norm(x.name)))) {
     const n = spellOf(db, x.name)?.name || x.name, c = cas.length < 2 ? cas[0] : cas.find(c => inList(c, n) && (x.lv ? x.lv <= c.maxLevel : (home[c.cls].spells?.cantrips.length || 0) < c.cantripsMax)) || cas.find(c => inList(c, n)) || cas[0];
     if (!c) continue; const lv = home[c.cls]; lv.spells = lv.spells || { cantrips: [], book: [] };
@@ -112,18 +113,19 @@ export function stateOf(db, s) {
  * Spell ที่เตรียมไว้ตลอดแต่ช่องไม่ได้เป็นพื้นเทา (Sheet ที่กรอกเอง หรือนำเข้าก่อนมีการลงสี) → Map ชื่อแบบเทียบ: ชื่อ
  * 1) Subclass, Feat หรือ Species ให้มาแบบระบุชื่อ 2) ให้เลือกเอง และเป็น Spell ที่ Class ของตัวละครเรียนไม่ได้
  */
-function freeSpells(db, s, d) {
-  const out = new Map(), left = s.spells.filter(x => !x.always), give = d.grants.filter(g => g.kind !== 'expanded' && !g.toBook), fixed = new Set(give.flatMap(g => (g.fixed || []).map(norm)));
+function freeSpells(db, s, d, unsure) {
+  const out = new Map(), left = s.spells.filter(x => !x.always), give = d.grants.filter(g => g.kind !== 'expanded' && !g.toBook && !(unsure && /^species/.test(g.id))), fixed = new Set(give.flatMap(g => (g.fixed || []).map(norm)));
   for (const x of left) if (fixed.has(norm(x.name))) out.set(norm(x.name), x.name);
-  const grey = s.spells.filter(x => x.always).map(x => norm(x.name)), extra = new Set(d.grants.filter(g => g.kind === 'expanded').flatMap(g => R.expandedSpells(db, g).map(q => norm(q.name)))), learn = n => { const q = spellOf(db, n); return !q || extra.has(norm(n)) || d.spellcasting.some(c => spellFilter(db, `class=${c.listClass}`).includes(q)); };
+  const grey = s.spells.filter(x => x.always).map(x => norm(x.name)), extra = new Set([...d.grants.filter(g => g.kind === 'expanded').flatMap(g => R.expandedSpells(db, g).map(q => norm(q.name))), ...d.grants.filter(g => g.toBook).flatMap(g => (g.fixed || []).map(norm))]), learn = n => { const q = spellOf(db, n); return !q || extra.has(norm(n)) || d.spellcasting.some(c => spellFilter(db, `class=${c.listClass}`).includes(q)); };
   for (const g of give) if (!g.fixed && g.options?.length) { let n = g.count - grey.filter(k => g.options.some(o => norm(o.name) === k)).length; for (const x of left) { if (n <= 0) break; const k = norm(x.name); if (out.has(k) || learn(x.name) || !g.options.some(o => norm(o.name) === k)) continue; out.set(k, x.name); n--; } }
   return out;
 }
 /** ชีทที่รู้แล้วว่า Spell ไหนเตรียมไว้ตลอด (late = ช่องยังไม่เป็นพื้นเทา อัปเวลครั้งถัดไปจะลงสีให้) */
 export const markAlways = (s, always) => (s.spells.some(x => !x.always && always.has(norm(x.name))) ? { ...s, spells: s.spells.map(x => (!x.always && always.has(norm(x.name)) ? { ...x, always: true, late: true } : x)) } : s);
 /** สายและตัวเลือกของ Species: เลือกอันที่ Spell กับ Trait ใน Sheet ตรงที่สุด ถ้ามีหลายอันเท่ากันและมีผลตอนอัปเวล หน้าเว็บจะถาม */
+// หลักฐานคือ Spell พื้นเทากับ Trait เท่านั้น Spell ใน Spellbook หรือที่เตรียมเองไม่บอกว่าเป็นสายไหน
 function speciesOf(db, s, st, sp) {
-  const vers = sp.chooseVersion ? R.speciesVersions(db, sp).map(v => v._versionName) : [''], opts = sp.options?.length ? sp.options : [''], have = new Set([...s.spells, ...s.lines.map(l => ({ name: l.text }))].map(x => norm(x.name)));
+  const vers = sp.chooseVersion ? R.speciesVersions(db, sp).map(v => v._versionName) : [''], opts = sp.options?.length ? sp.options : [''], have = new Set([...s.spells.filter(x => x.always), ...s.lines.map(l => ({ name: l.text }))].map(x => norm(x.name)));
   const all = vers.flatMap(version => opts.map(option => ({ version, option: option.option || '' }))); if (all.length < 2) return;
   const rate = c => { const race = R.getRace(db, { species: { ...st.species, ...c } }), g = R.grantsFrom(race?.additionalSpells, st.levels.length, 'x', race?._versionName || c.version || c.option).grants.flatMap(x => x.fixed || []); return g.filter(n => have.has(norm(n))).length * 10 - g.filter(n => !have.has(norm(n))).length * 3 + (race?.entries || []).filter(e => e?.name && have.has(norm(e.name))).length; };
   const r = all.map(c => ({ ...c, n: rate(c) })).sort((a, b) => b.n - a.n);
@@ -188,10 +190,11 @@ function placeSpells(db, s, ops, put, stop) {
   for (const r of ops.flip) put(r.tab, r.box, r.raw, r.on ? 0 : 1);
 }
 
+export const offSide = (names, x) => `Fair and Foul: ${names.join(', ')} เป็น Spell ฝ่าย ${x.other} เตรียมไม่ได้ตอนเลือกฝ่าย ${x.side}`;
 const slotText = d => [...(d.slots || []).map((n, i) => n && `Level ${i + 1} ×${n}`), d.pact && `Pact Level ${d.pact.level} ×${d.pact.count}`].filter(Boolean).join(', ');
 /** → { changes, diff, warn, stop, sum } สิ่งที่ต้องเขียนลง Sheet เมื่ออัปจาก st0 เป็น st */
 export function levelPlan(db, s, st0, d0, st) {
-  s = markAlways(s, new Set(freeSpells(db, s, d0).keys()));
+  s = markAlways(s, new Set(freeSpells(db, s, d0, st0.speciesAsk).keys()));
   const d = R.derive(db, st), row = lastRow(d), changes = [], diff = [], warn = [], stop = [], C = s.cells, text = v => String(v ?? '').trim();
   const put = (tab, cell, from, to, more = {}) => { if (text(from) !== text(to) || more.note !== undefined || more.fill || more.head !== undefined) changes.push({ cell: `${tab}!${cell}`, from, to, ...more }); }, main = (cell, to, more) => put('v2.1', cell, C[cell] ?? '', to, more);
   main('T5', classString(db, st, d));
@@ -227,10 +230,11 @@ export function levelPlan(db, s, st0, d0, st) {
     const p0 = st0.prepared[c.cls] || [], p1 = (st.prepared[c.cls] || []).filter(n => !auto.has(norm(n))), on = new Set(p1.map(norm)), book0 = d0.spellcasting.find(x => x.cls === c.cls)?.chosen.book || [], book = c.bookMax ? [...new Set([...setDiff(c.chosen.book, book0), ...(toBook.length && c.bookMax ? toBook : [])])] : [];
     for (const n of book) { if (find(n)) { if (!toBook.includes(n)) stop.push(`${n} อยู่ใน Sheet แล้ว`); continue; } ops.add.push({ name: n, on: on.has(norm(n)) }); diff.push({ kind: 'Spellbook', add: n + (on.has(norm(n)) ? ' (เตรียมไว้)' : '') }); }
     for (const n of setDiff(p0, p1)) { if (auto.has(norm(n))) continue; const x = find(n, y => !y.always); if (!x) continue; if (c.bookMax) ops.flip.push(x); else ops.out.push(x); diff.push({ kind: 'Spell ที่เตรียม', del: n }); }
-    for (const n of setDiff(p1, p0)) { if (book.some(b => norm(b) === norm(n))) continue; const x = find(n); if (x?.always) { stop.push(`${n} เตรียมไว้ตลอดจาก Feature อยู่แล้ว`); continue; } if (x) { if (!x.on) ops.flip.push(x); } else ops.add.push({ name: n, on: true }); diff.push({ kind: 'Spell ที่เตรียม', add: n }); }
+    for (const n of setDiff(p1, p0)) { const x = find(n); if (!x && book.some(b => norm(b) === norm(n))) continue; if (x?.always) { stop.push(`${n} เตรียมไว้ตลอดจาก Feature อยู่แล้ว`); continue; } if (x) { if (!x.on) ops.flip.push(x); } else ops.add.push({ name: n, on: true }); diff.push({ kind: 'Spell ที่เตรียม', add: n }); }
     if (c.preparedMax && p1.length > c.preparedMax) warn.push(`${c.cls} เตรียม Spell ${p1.length} บท เกินจำนวนที่เตรียมได้ ${c.preparedMax} บท`);
   }
   const late = s.spells.filter(x => x.late); for (const x of late) if (!ops.grey.includes(x) && !ops.out.includes(x)) ops.grey.push(x); if (late.length) diff.push({ kind: 'เตรียมไว้ตลอดอยู่แล้ว ลงพื้นเทาในช่องให้', add: late.map(x => x.name).join(', '), quiet: true });
+  const off = (d.daemon?.off || []).filter(n => (st.prepared.Wizard || []).some(q => norm(q) === norm(n))); if (off.length) warn.push(offSide(off, d.daemon));
   placeSpells(db, s, ops, put, stop);
 
   // ---- รายการ Feature

@@ -13,7 +13,7 @@ const SCHOOL = { A: 'Abjuration', C: 'Conjuration', D: 'Divination', E: 'Enchant
 const DMG = { S: 'Slashing', P: 'Piercing', B: 'Bludgeoning', O: 'Force', N: 'Necrotic', R: 'Radiant' }, PROP = { F: 'Finesse', L: 'Light', H: 'Heavy', R: 'Reach', T: 'Thrown', V: 'Versatile', '2H': 'Two-Handed', A: 'Ammunition', LD: 'Loading', AF: 'Ammunition', RLD: 'Reload' }, SIZE = { T: 'Tiny', S: 'Small', M: 'Medium', L: 'Large', H: 'Huge', G: 'Gargantuan' };
 const R08 = 'https://app.notion.com/p/42a924cae7f881c7a183d5042e846409', cap = s => String(s)[0].toUpperCase() + String(s).slice(1);
 const book = (db, s) => db.campaign.sourceAbbr[s] || s || '', tuned = (db, n) => db.campaign.r08.some(x => norm(x) === norm(n)), star = (db, n) => (tuned(db, n) ? '*' : '');
-const r08 = (db, n) => (tuned(db, n) ? `<p class="wrn">* แคมเปญนี้ปรับกฎ <a href="${R08}" target="_blank" rel="noopener">อ่านที่ R08</a></p>` : '');
+export const r08 = (db, n) => (tuned(db, n) ? `<p class="wrn">* แคมเปญนี้ปรับกฎ <a href="${R08}" target="_blank" rel="noopener">อ่านที่ R08</a></p>` : '');
 const none = '<p class="mut">ไม่มีคำอธิบายในข้อมูลของเว็บ ดูในหนังสือ</p>';
 
 export const spellItem = (db, s, more = {}) => ({ id: norm(s.name), label: s.name + star(db, s.name), group: s.level ? 'Level ' + s.level : 'Cantrip', data: s,
@@ -43,7 +43,7 @@ export const optionHtml = (db, name) => { const o = optionData(db, name); return
 export function choiceHtml(db, c, v, sheet) {
   const m = companionOf(db, c.id, v); if (m) return statHtml(m, { sheet, cls: c.c.cls, level: c.c.level }, c.label);
   const e = choiceEntries(db, c, v), row = c.id === 'landType' ? [] : choiceRow(db, c, v), s = row.length ? [] : choiceSpells(db, c, v);
-  return `<h3>${esc(v)}</h3><p class="mut">${esc(c.label)}</p>${row.length ? `<ul class="facts">${row.map(([k, x]) => `<li><b>${esc(k)}</b> ${esc(x)}</li>`).join('')}</ul>` : ''}${s.length ? `<ul class="facts"><li><b>Spell ที่ได้</b> ${esc(s.join(', '))}</li></ul>` : ''}<div class="ent">${e ? renderEntries(e) : s.length || row.length ? '' : none}</div>`;
+  return `<h3>${esc(v)}</h3><p class="mut">${esc(c.label)}${star(db, c.label)}</p>${r08(db, c.label)}${row.length ? `<ul class="facts">${row.map(([k, x]) => `<li><b>${esc(k)}</b> ${esc(x)}</li>`).join('')}</ul>` : ''}${s.length ? `<ul class="facts"><li><b>Spell ที่ได้</b> ${esc(s.join(', '))}</li></ul>` : ''}<div class="ent">${e ? renderEntries(e) : s.length || row.length ? '' : none}</div>`;
 }
 
 // ---------- ร้านค้า ----------
