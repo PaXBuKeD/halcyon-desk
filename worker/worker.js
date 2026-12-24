@@ -136,7 +136,7 @@ async function newSheet(env, user, b) {
   if (mine && !b.again) bad('ask_again', 409);
   const next = new Set(b.changes.map(c => c.cell)), clean = !mine ? [] : Object.entries(tag.cells || {}).filter(([c]) => !next.has(c)).map(([cell, was]) => ({ cell, from: null, to: ['string', 'number'].includes(typeof was) ? was : '', undo: true, note: '', ...(/^(v2\.1!(C|P|AC)(59|6\d|7\d|8[0-4]))$/.test(cell) ? { head: false } : {}), ...(REST.has(cell) && !/!(C|P|AC)(59|6\d|7\d|8[0-4])$|!R/.test(cell) ? { fill: 'none' } : {}) }));
   const list = b.changes.map(c => ({ cell: c.cell, from: null, to: c.to, note: c.note ?? (mine ? '' : undefined), fill: c.fill ?? (mine && tag.cells?.[c.cell] !== undefined && REST.has(c.cell) && !/!(C|P|AC)(59|6\d|7\d|8[0-4])$|!R/.test(c.cell) ? 'none' : undefined), head: c.head }));
-  await writeCells(env, id, [...list, ...clean], { uid: user.uid, tag: mine ? tag : null });
+  await writeCells(env, id, [...list, ...clean], { uid: user.uid, tag: mine ? tag : null, title: `${String(b.changes.find(c => c.cell === 'v2.1!C6').to).trim().slice(0, 100)} - Halcyon Chronicle` });
   let hp = null; try { const n = parseSheet(await readTabs(env, id)); hp = n && { name: n.name, cls: n.cls, hp: n.hp, ac: n.ac }; } catch { /* กรอกไปแล้ว */ }
   return { ok: true, link: `https://docs.google.com/spreadsheets/d/${id}/edit`, open: await isOpen(env, id), sheet: hp };
 }

@@ -108,6 +108,7 @@ export async function writeCells(env, id, changes, own) {
     return { updateCells: { rows: [{ values: [cell] }], fields: fields.join(','), start: { sheetId: gid[tab], rowIndex: +row - 1, columnIndex: colNum(col) - 1 } } };
   });
   if (own) {
+    requests.push({ updateSpreadsheetProperties: { properties: { title: own.title }, fields: 'title' } });
     const was = own.tag?.cells || {}, cells = Object.fromEntries(changes.filter(c => !c.undo).map(c => [c.cell, was[c.cell] ?? got.get(c.cell)])), metadataValue = JSON.stringify({ uid: own.uid, cells });
     requests.push(own.tag ? { updateDeveloperMetadata: { dataFilters: [{ developerMetadataLookup: { metadataId: own.tag.id } }], developerMetadata: { metadataValue }, fields: 'metadataValue' } } : { createDeveloperMetadata: { developerMetadata: { metadataKey: MAKER, metadataValue, location: { spreadsheet: true }, visibility: 'DOCUMENT' } } });
   }
