@@ -3,6 +3,7 @@ import { call } from './api.js';
 import { restModel, startPick, restPlan } from './rest.js';
 import { loadAll, norm } from './rules/data.js';
 import { crNum, crText } from './rules/wildshape.js';
+import { loadCompanions } from './statblock.js';
 import { openPicker } from './picker.js';
 import { spellItem, spellHtml, weaponItem, weaponHtml, beastItem, beastHtml, optionItem, optionHtml, choiceHtml } from './items.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -10,7 +11,7 @@ let db = null, loading = null;
 /** โหลดข้อมูลกฎครั้งแรก (เก็บในเบราว์เซอร์ 7 วัน) */
 export function rules(onStep) {
   if (db) return Promise.resolve(db);
-  loading = loading || fetch('js/rules/campaign.json?v=6').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(d => (db = d));
+  loading = loading || fetch('js/rules/campaign.json?v=7').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
   loading.catch(() => { loading = null; }); return loading;
 }
 
@@ -75,7 +76,7 @@ export function restView(box, r, path, done) {
     if (k === 'forms') { const own = taken(p.forms, a, 'เลือกไว้แล้ว'); return one('เลือกร่าง Wild Shape', m.forms.pick.map(w => beastItem(db, w, own(w.name))), p.forms[a], i => beastHtml(i.data), i => { p.forms[a] = i.data.name; }); }
     const c = m.choices[a];
     if (c.pool) { const own = taken(p.choice[a], b, 'เลือกไว้แล้ว'); return one(c.label, c.pool.map(n => optionItem(db, n, own(n))), p.choice[a][b], i => optionHtml(db, i.data), i => { p.choice[a][b] = i.data; }); }
-    return one(c.label, c.options.map(v => ({ id: norm(v), label: v, data: v })), p.choice[a], i => choiceHtml(db, c, i.data), i => { p.choice[a] = i.data; });
+    return one(c.label, c.options.map(v => ({ id: norm(v), label: v, data: v })), p.choice[a], i => choiceHtml(db, c, i.data, s), i => { p.choice[a] = i.data; });
   }
   function review() {
     const x = plan(); if (!x.changes.length || x.stop.length) return;

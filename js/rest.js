@@ -4,6 +4,7 @@ import { campSubclasses, getClass, getSubclass, casterInfo, maxSpellLevel, progA
 import { FEATURE_CHOICES, landSpells } from './rules/featurechoices.js';
 import { wildShapeRules, formProblem, beastText } from './rules/wildshape.js';
 import { spellNote } from './rules/spellnote.js';
+import { companionOf, statText } from './statblock.js';
 import { entriesToText as noteText } from './rules/render.js';
 import { spellSlots } from './sheet21.js';
 
@@ -183,6 +184,11 @@ export function choiceEntries(db, c, v) {
   for (const f of db.subclassFeature.values()) if (c.c.sc && f.subclassShortName === c.c.sc.shortName && f.className === c.c.cls && f.source === c.c.sc.source) { const t = find(f.entries); if (t) return t; }
   return null;
 }
+/** แถวของ v ในตารางของ Feature (Dread Allegiance: เทพ → Resistance, Cantrip) → [[หัวคอลัมน์, ค่า]] */
+export function choiceRow(db, c, v) {
+  const find = e => { if (Array.isArray(e)) { for (const x of e) { const r = find(x); if (r) return r; } return null; } if (!e || typeof e !== 'object') return null; if (e.type === 'table') { const r = (e.rows || []).map(x => x.row || x).find(x => norm(noteText([x[0]])) === norm(v)); return r ? r.slice(1).map((x, i) => [noteText([e.colLabels?.[i + 1] || '']), noteText([x])]) : null; } return find(e.entries || []); };
+  for (const f of db.subclassFeature.values()) if (c.c.sc && f.subclassShortName === c.c.sc.shortName && f.className === c.c.cls && f.source === c.c.sc.source) { const r = find(f.entries); if (r) return r; } return [];
+}
 /** Spell ที่เปลี่ยนตามตัวเลือก */
 export const choiceSpells = (db, c, v) => (c.id === 'landType' ? landSpells(db, c.c.sc, v, c.c.level).map(s => s.name) : c.id === 'deadThree' ? [DEAD3[v]] : []);
-const choiceNote = (db, c, v) => { const t = choiceEntries(db, c, v); return c.label + (t ? '\n\n' + noteText(t) : ''); };
+const choiceNote = (db, c, v) => { const m = companionOf(db, c.id, v); if (m) return `${c.label}\n\n${statText(m)}`; const t = choiceEntries(db, c, v); return c.label + (t ? '\n\n' + noteText(t) : ''); };

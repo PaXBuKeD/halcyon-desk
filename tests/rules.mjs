@@ -6,8 +6,12 @@ import { restModel, startPick, restPlan, parseClasses } from '../js/rest.js';
 import { getSubclass, campSubclasses } from '../js/rules/rules.js';
 import { landSpells } from '../js/rules/featurechoices.js';
 import { parseSheet, spellSlots, SPELLS } from '../js/sheet21.js';
+import { loadCompanions, companionOf, statHtml, statText } from '../js/statblock.js';
+import { choiceHtml, optionHtml, beastHtml, spellHtml, weaponHtml } from '../js/items.js';
+import { masteryWeapons } from '../js/rules/rules.js';
 import { TABS, GREY_DEMO, setCell } from '../js/sample.js';
 const db = await loadAll(JSON.parse(fs.readFileSync(new URL('../js/rules/campaign.json', import.meta.url))));
+await loadCompanions(db);
 let n = 0; const t = (name, f) => { f(); n++; console.log('✓', name); };
 /** ชีทสมมติ: spells = { ชื่อ: 1 เตรียม | 0 ไม่เตรียม | 'a' เตรียมไว้ตลอด } */
 function make(cls, level, spells = {}, cells = {}) {
@@ -42,4 +46,14 @@ t("Hunter's Prey เปลี่ยนตอน Short Rest ได้ อ่า�
 t('Short Rest: สิ่งที่ต้องรอ Long Rest ขึ้นเตือน', () => { const c = make('Life Cleric 5', 5, { Bane: 1 }); c.p.rest = 'short'; c.p.on.add('command'); assert.match(c.plan().warn[0], /Long Rest เท่านั้น/); });
 t('ช่อง Spell เต็มแล้วหยุด ไม่เขียนทับ', () => { const L1 = db.spells.filter(s => s.level === 1), full = spellSlots(1).length, c = make('Life Cleric 5', 5, Object.fromEntries(L1.filter(s => s._classes.has('Wizard') && s.name !== 'Bane').slice(0, full).map(s => [s.name, 1]))); c.p.on.add('bane'); assert.match(c.plan().stop[0], /เต็ม/); });
 t('ไม่เปลี่ยนอะไร = ไม่มีช่องที่ต้องเขียน ทุก Class ที่ Level 1–20', () => { for (const k of db.campaign.classes) for (let l = 1; l <= 20; l++) { const c = make(`${k.name} ${l}`, l, { Light: 1, 'Cure Wounds': 1, Shield: 0 }), x = c.plan(); assert.deepEqual([x.changes.length, x.stop.length], [0, 0], k.name + l); } });
+t('ทุกตัวเลือกในหน้าต่างเลือกมีคำอธิบาย ไม่มีแท็กดิบหลุดออกมา', () => {
+  const none = [], raw = [], see = (k, h) => { if (/ไม่มีคำอธิบาย/.test(h)) none.push(k); if (/\{@|undefined|\[object|NaN/.test(h)) raw.push(k + ': ' + h.match(/.{0,30}(\{@|undefined|\[object|NaN).{0,40}/)[0]); };
+  for (const [cls, line] of [['Land Druid 20', 'Land: Arid'], ['Wild Heart Barbarian 20', 'Owl'], ['Hunter Ranger 20', 'Horde Breaker'], ['Hunter Ranger 20', 'Escape the Horde'], ['Beast Master Ranger 20', 'Primal Companion: Beast of the Sky'], ['Scion of the Three Rogue 20', 'Dead Three: Bane'], ['Vestige Warlock 20', 'Vestige Companion: Fiend'], ['Primal Spirit Barbarian 20', 'Primal Spirit: Primal Striker'], ['Wrathful Dead Barbarian 20', 'Catharsis: Hate']]) { const c = make(cls, 20, {}, { C60: line }); assert.equal(c.m.choices.length, 1, cls); for (const v of c.m.choices[0].options) see(cls + v, choiceHtml(db, c.m.choices[0], v, c.sheet)); }
+  for (const o of db.campaign.otherOptions.filter(x => ['Adventurer Talent', 'Blood Strike', 'Compound Option', 'Misfortune'].includes(x.type))) see(o.name, optionHtml(db, o.name));
+  for (const b of db.beasts) see(b.name, beastHtml(b)); for (const s of db.spells) see(s.name, spellHtml(db, s)); for (const w of masteryWeapons(db)) see(w.name, weaponHtml(db, w)); assert.deepEqual([none, raw.slice(0, 5)], [[], []]);
+});
+t('Primal Companion: คิด AC, HP, Attack จาก Sheet และ Note เก็บสูตร', () => {
+  const c = make('Beast Master Ranger 5', 5, {}, { C60: 'Primal Companion: Beast of the Land', C91: 'Ranger', AI91: 7 }), h = choiceHtml(db, c.m.choices[0], 'Beast of the Land', c.sheet); assert.match(h, /<b>AC<\/b> 17 /); assert.match(h, /<b>HP<\/b> 30 /); assert.match(h, /\+7 \(Spell attack\)/);
+  c.p.choice[0] = 'Beast of the Sea'; const x = c.plan(); assert.equal(x.changes[0].to, 'Primal Companion: Beast of the Sea'); assert.match(x.changes[0].note, /13 plus your Wisdom modifier/); assert.doesNotMatch(x.changes[0].note, /\{@/); assert.match(statText(companionOf(db, 'vestigeType', 'Undead')), /Cursed Invocation/); assert.doesNotMatch(statText(companionOf(db, 'vestigeType', 'Undead')), /Healing Touch/);
+});
 console.log(`ผ่านครบ ${n} ข้อ`);
