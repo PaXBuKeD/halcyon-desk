@@ -10,13 +10,12 @@ import { loadCompanions, companionOf, statHtml, statText } from '../js/statblock
 import { choiceHtml, optionHtml, beastHtml, spellHtml, weaponHtml } from '../js/items.js';
 import { masteryWeapons } from '../js/rules/rules.js';
 import { goodsItem, goodsHtml, ownHtml } from '../js/items.js';
-import { fixItems } from '../js/itemfix.js';
 import { goods } from '../js/trade.js';
 import { catalog, itemNote } from '../js/rules/shop.js';
 import { build } from '../scripts/prices.mjs';
 import { TABS, GREY_DEMO, setCell } from '../js/sample.js';
 const db = await loadAll(JSON.parse(fs.readFileSync(new URL('../js/rules/campaign.json', import.meta.url))));
-await loadCompanions(db); fixItems(db);
+await loadCompanions(db);
 let n = 0; const t = (name, f) => { f(); n++; console.log('✓', name); };
 /** ชีทสมมติ: spells = { ชื่อ: 1 เตรียม | 0 ไม่เตรียม | 'a' เตรียมไว้ตลอด } */
 function make(cls, level, spells = {}, cells = {}) {

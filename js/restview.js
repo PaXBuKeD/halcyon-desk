@@ -4,7 +4,6 @@ import { restModel, startPick, restPlan } from './rest.js';
 import { loadAll, norm } from './rules/data.js';
 import { crNum, crText } from './rules/wildshape.js';
 import { loadCompanions } from './statblock.js';
-import { fixItems } from './itemfix.js';
 import { openPicker } from './picker.js';
 import { spellItem, spellHtml, weaponItem, weaponHtml, beastItem, beastHtml, optionItem, optionHtml, choiceHtml } from './items.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -12,7 +11,7 @@ let db = null, loading = null;
 /** โหลดข้อมูลกฎครั้งแรก (เก็บในเบราว์เซอร์ 7 วัน) */
 export function rules(onStep) {
   if (db) return Promise.resolve(db);
-  loading = loading || fetch('js/rules/campaign.json?v=8').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(fixItems).then(d => (db = d));
+  loading = loading || fetch('js/rules/campaign.json?v=9').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
   loading.catch(() => { loading = null; }); return loading;
 }
 

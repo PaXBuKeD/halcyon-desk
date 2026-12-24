@@ -49,7 +49,7 @@ export function choiceHtml(db, c, v, sheet) {
 // ---------- ร้านค้า ----------
 const CATS = ['อาวุธ', 'ปืน (Novia)', 'กระสุน', 'เกราะ', 'Tool', 'อุปกรณ์', 'สัตว์พาหนะ', 'Potion', 'Spell Scroll', 'Trade Good / Bar', 'Spellcasting Service'];
 const band = cp => (cp <= 100 ? '0–1 GP' : cp <= 1000 ? '1–10 GP' : cp <= 5000 ? '10–50 GP' : cp <= 50000 ? '50–500 GP' : '500 GP ขึ้นไป');
-const code = x => String(x || '').split('|')[0], ARMOR = { LA: 'Light Armor', MA: 'Medium Armor', HA: 'Heavy Armor', S: 'Shield' }, TOOL = { AT: "Artisan's Tools", INS: 'Musical Instrument', GS: 'Gaming Set', T: 'อื่น ๆ' };
+const code = x => String(x?.uid || x || '').split('|')[0], ARMOR = { LA: 'Light Armor', MA: 'Medium Armor', HA: 'Heavy Armor', S: 'Shield' }, TOOL = { AT: "Artisan's Tools", INS: 'Musical Instrument', GS: 'Gaming Set', T: 'อื่น ๆ' };
 const spellOf = (db, e) => (e.service ? db.spellByName.get(norm(e.name)) : db.spellByName.get(norm((/^Spell Scroll \((.+)\)$/.exec(e.name) || [])[1])));
 /** ข้อมูลหนังสือของของชิ้นนั้น เล่ม 2024 ก่อน */
 const bookItem = (db, name) => { const gun = NOVIA_GUNS.find(g => g.name === name); if (gun) return findItem(db, `${gun.name}|${gun.source}`); const all = db.itemsByName.get(norm(name)) || []; return ['XPHB', 'XDMG', 'TCE', 'FTD'].map(s => all.find(i => i.source === s)).find(Boolean) || all[0]; };
@@ -58,7 +58,7 @@ export function goodsItem(db, e, more = {}) {
   const f = { ราคา: band(e.cp) }, sub = [];
   if (sp) { Object.assign(f, { 'Spell Level': sp.level ? 'Level ' + sp.level : 'Cantrip', School: SCHOOL[sp.school], 'หนังสือของ Spell': book(db, sp.source) }); sub.push(f['Spell Level'], f.School); }
   else if (i) {
-    if (i.weaponCategory) { const p = (i.property || []).map(x => PROP[code(x)] || String(x).replace(/ \(.*/, '')).filter(Boolean); Object.assign(f, { ประเภทอาวุธ: cap(i.weaponCategory), ระยะ: t === 'R' ? 'Ranged' : 'Melee', Mastery: (i.mastery || []).map(code), Property: p, ความเสียหาย: DMG[i.dmgType] || '' }); sub.push(`${i.dmg1 || ''} ${DMG[i.dmgType] || ''}`.trim(), code(i.mastery?.[0])); }
+    if (i.weaponCategory) { const p = (i.property || []).map(x => PROP[code(x)]).filter(Boolean); Object.assign(f, { ประเภทอาวุธ: cap(i.weaponCategory), ระยะ: t === 'R' ? 'Ranged' : 'Melee', Mastery: (i.mastery || []).map(code), Property: p, ความเสียหาย: DMG[i.dmgType] || '' }); sub.push(`${i.dmg1 || ''} ${DMG[i.dmgType] || ''}`.trim(), code(i.mastery?.[0])); }
     if (ARMOR[t]) { f.ชนิดเกราะ = ARMOR[t]; sub.push(ARMOR[t], 'AC ' + (t === 'S' ? '+' + (i.ac || 2) : i.ac)); }
     if (e.cat === 'Tool') { f['ชนิดของ Tool'] = TOOL[t]; sub.push(TOOL[t]); } if (e.cat === 'Potion') { f.Rarity = cap(i.rarity); sub.push(f.Rarity); }
   }
