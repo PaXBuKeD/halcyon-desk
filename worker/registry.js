@@ -19,10 +19,15 @@ export async function registry(env, fresh) {
       body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }),
     });
     if (!r.ok) { console.error('notion ' + r.status + ' ' + (await r.text()).slice(0, 200)); bad('notion', 503); }
-    const j = await r.json(); rows.push(...j.results.map(x => rowOf(x.properties))); cursor = j.has_more ? j.next_cursor : null;
+    const j = await r.json(); rows.push(...j.results.map(x => ({ ...rowOf(x.properties), page: x.id }))); cursor = j.has_more ? j.next_cursor : null;
   } while (cursor);
   cache = { rows, until: Date.now() + 30e3 };
   return rows;
+}
+/** เปลี่ยนช่อง "ประเภท Sheet" ของแถวที่ใช้ไฟล์นี้ หลังอัปเดต Sheet เก่าหรือย้อนกลับ */
+export async function setType(env, sheet, type) {
+  for (const r of (await registry(env, true)).filter(x => x.sheet === sheet && x.type !== type)) { const a = await fetch('https://api.notion.com/v1/pages/' + r.page, { method: 'PATCH', headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: JSON.stringify({ properties: { 'ประเภท Sheet': { select: { name: type } } } }) }); if (!a.ok) { console.error('notion type ' + a.status + ' ' + (await a.text()).slice(0, 200)); bad('notion', 503); } }
+  cache = null;
 }
 export const forget = () => { cache = null; };
 /** ตัวละครที่ยังเล่นอยู่ของ Discord ID นี้ (ให้เว็บ Bastion) / level 0 = ทะเบียนไม่ได้บอก */

@@ -4,6 +4,8 @@ import { hash } from './fhash.js';
 import { VERSION, LATEST } from './formulas.js';
 import { RANGES, COLOR_RANGES, FEATS, SIGN, greyCells, notesOf, colNum } from '../js/sheet21.js';
 
+/** ป้ายในไฟล์ที่จดว่ากำลังอัปเดตจาก Sheet เก่าหรืออัปเดตแล้ว (worker/upgrade.js) */
+export const UPKEY = 'halcyonUpgrade';
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly';
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const enc = s => new TextEncoder().encode(s);
@@ -27,7 +29,7 @@ async function token(env) {
   const j = await r.json(); cache = { id: k.private_key_id, token: j.access_token, exp: now + (j.expires_in || 3600) };
   return cache.token;
 }
-async function g(env, url, init = {}, again = [2000, 5000, 10000]) {
+export async function g(env, url, init = {}, again = [2000, 5000, 10000]) {
   const r = await fetch(url, { ...init, headers: { Authorization: 'Bearer ' + await token(env), ...(init.body ? { 'Content-Type': 'application/json' } : {}) } });
   if (r.ok) return r.json();
   // โควตาเต็ม = Google ยังไม่ได้ทำคำขอนี้ รอแล้วส่งใหม่ได้ ไม่เขียนซ้ำ
@@ -40,8 +42,8 @@ async function g(env, url, init = {}, again = [2000, 5000, 10000]) {
   if (r.status === 400) bad('not_21', 409); // ไม่มีแท็บที่ขอ
   return bad('google', 502);
 }
-const S = id => `https://sheets.googleapis.com/v4/spreadsheets/${id}`;
-const q = a => a.map(r => 'ranges=' + encodeURIComponent(r)).join('&');
+export const S = id => `https://sheets.googleapis.com/v4/spreadsheets/${id}`;
+export const q = a => a.map(r => 'ranges=' + encodeURIComponent(r)).join('&');
 
 export async function readTabs(env, id) {
   const j = await g(env, `${S(id)}/values:batchGet?${q(RANGES)}&valueRenderOption=UNFORMATTED_VALUE`);
@@ -49,9 +51,9 @@ export async function readTabs(env, id) {
 }
 /** ช่องพื้นเทา = Spell ที่เตรียมไว้ตลอด และ Note ของรายการ Feature */
 export async function readGrey(env, id) {
-  const j = await g(env, `${S(id)}?${q([...COLOR_RANGES, FEATS.range])}&fields=${encodeURIComponent('sheets(properties.title,data(startRow,startColumn,rowData.values(note,userEnteredFormat.backgroundColor)))')}`);
-  const all = notesOf(j.sheets), notes = {}; for (const [k, v] of Object.entries(all)) { const [, c, r] = /^([A-Z]+)(\d+)$/.exec(k); if (FEATS.cols.includes(c) && r >= FEATS.rows[0] && r <= FEATS.rows[1]) notes[k] = v; }
-  return { grey: greyCells(j.sheets), notes };
+  const j = await g(env, `${S(id)}?${q([...COLOR_RANGES, FEATS.range])}&fields=${encodeURIComponent('developerMetadata(metadataKey,metadataValue),sheets(properties.title,data(startRow,startColumn,rowData.values(note,userEnteredFormat.backgroundColor)))')}`);
+  const all = notesOf(j.sheets), notes = {}, up = (j.developerMetadata || []).find(m => m.metadataKey === UPKEY)?.metadataValue || ''; for (const [k, v] of Object.entries(all)) { const [, c, r] = /^([A-Z]+)(\d+)$/.exec(k); if (FEATS.cols.includes(c) && r >= FEATS.rows[0] && r <= FEATS.rows[1]) notes[k] = v; }
+  return { grey: greyCells(j.sheets), notes, up: /"state":"busy"/.test(up) ? 'busy' : up ? 'done' : '' };
 }
 /** บัญชีบอทเป็น Editor ของไฟล์นี้หรือยัง (ดูอย่างเดียว ไม่เขียนอะไร) */
 export async function fileInfo(env, id) {
@@ -115,6 +117,8 @@ export async function writeCells(env, id, changes, own) {
   try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); throw e; }
   return { n: changes.length };
 }
+/** ชื่อแท็บของไฟล์เปลี่ยน (อัปเดต Sheet เก่า) ต้องถามเลขแท็บใหม่ */
+export const forgetTabs = id => IDS.delete(id);
 const MAKER = 'halcyonMaker';
 /** ใครเป็นคนให้ Tally กรอก Sheet นี้จาก Character Builder → { id, uid, cells: { ช่อง: ค่าก่อนกรอก } } หรือ null */
 export async function maker(env, id) {
@@ -123,7 +127,7 @@ export async function maker(env, id) {
 }
 /** เปิดให้ทุกคนที่มีลิงก์ดูได้หรือยัง (Avrae กับ DM ต้องเปิดได้) null = ดูไม่ได้ */
 export async function isOpen(env, id) { try { const j = await g(env, `https://www.googleapis.com/drive/v3/files/${id}?fields=permissions(type)&supportsAllDrives=true`); return Array.isArray(j.permissions) ? j.permissions.some(p => p.type === 'anyone') : null; } catch { return null; } }
-const META = 'halcyonFormulas', MAIN = ['v2.1', 'Additional', 'Inventory'], TOGETHER = { 'v2.1!AX26': 'ability check', 'v2.1!AY26': 'ability check' };
+export const META = 'halcyonFormulas', MAIN = ['v2.1', 'Additional', 'Inventory'], TOGETHER = { 'v2.1!AX26': 'ability check', 'v2.1!AY26': 'ability check' };
 /**
  * อัปเดตสูตรให้เท่าต้นฉบับล่าสุด (worker/formulas.js) ไฟล์จดเลขรุ่นไว้ในตัวเอง ตรงกันแล้ว = จบใน 1 คำขอ ไม่อ่านและไม่เขียนสูตร
  * เปลี่ยนเฉพาะช่องที่ยังเป็นสูตรรุ่นเก่าที่รู้จัก ช่องที่เจ้าของแก้เองไม่แตะ / แท็บข้อมูลเปลี่ยนทีละแถวพร้อมกัน กันได้ข้อมูลปนสองรุ่น

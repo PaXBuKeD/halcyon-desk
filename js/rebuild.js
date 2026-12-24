@@ -37,6 +37,9 @@ function known(db) {
 }
 const mine = (db, t, own) => { const K = known(db), cut = t.replace(/\s*\([^)]*\)\s*$/, ''); return !own.has(norm(t)) && ![t, cut, bare(t), bare(cut), t.split(':')[0]].some(x => K.has(norm(x))); };
 
+/** บรรทัดที่ผู้เล่นหรือ DM จดเอง ไม่ได้มาจากกฎของตัวละครนี้ */
+export function ownLines(db, lines, st, d) { const own = new Set(featureGroups(db, st, d).flatMap(g => g.items).map(norm)); return lines.filter(l => mine(db, l.text, own)); }
+
 /** สิ่งที่ต้องถามก่อนส่ง: ของที่คืน และสิ่งที่ได้ระหว่างเล่นซึ่งตัวใหม่ไม่ได้มาเอง / on = ค่าที่ติ๊กให้ก่อน */
 export function choices(db, s, st) {
   const { st: b, d: d0 } = stateOf(db, s), d = R.derive(db, st), P = build21Payload(db, st, d, null), v = P.cells['v2.1'], has = c => d.classOrder.includes(c), had = c => d0.classOrder.includes(c);

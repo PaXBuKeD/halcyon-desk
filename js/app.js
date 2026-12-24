@@ -16,7 +16,7 @@ const err = e => `<section class="empty"><h2>${esc(e.message)}</h2><p><button da
 
 function card(c) {
   const ok = c.type === 'GSheet 2.1';
-  return `<a class="card${ok ? '' : ' off'}" href="#/c/${esc(c.thread)}"><h2>${esc(c.name)}</h2><p>${esc(c.cls || 'ยังไม่มีข้อมูล Class')}</p><p class="foot"><span>${esc(c.player)}</span><span>${ok ? '' : esc(c.type || 'ไม่ระบุ Sheet')}${c.status === 'Retired' ? ' Retired' : ''}</span></p></a>`;
+  return `<a class="card${ok ? '' : ' off'}" href="#/c/${esc(c.thread)}"><h2>${esc(c.name)}</h2><p>${esc(c.cls || 'ยังไม่มีข้อมูล Class')}</p><p class="foot"><span>${esc(c.player)}</span><span>${ok ? '' : esc(c.type || 'ไม่ระบุ Sheet')}${!ok && c.mine && c.type !== 'D&D Beyond' && c.link ? ' (อัปเดตเป็น 2.1 ได้)' : ''}${c.status === 'Retired' ? ' Retired' : ''}</span></p></a>`;
 }
 async function home(n) {
   const { list } = await call('GET', '/chars'); if (n !== turn) return;
@@ -30,7 +30,8 @@ async function home(n) {
 const WHY = {
   beyond: ['ตัวละครนี้ใช้ D&D Beyond', 'เว็บนี้แก้ได้เฉพาะ GSheet 2.1 ของแคมเปญ'],
   no_link: ['ยังไม่มีลิงก์ Sheet ในทะเบียน', 'กด "อัปเดตการ์ด" ในหัวโพสต์ของ thread แล้วใส่ลิงก์ Sheet'],
-  not_21: ['Sheet นี้ไม่ใช่ GSheet 2.1 ของแคมเปญ', 'เว็บนี้อ่านและแก้ได้เฉพาะ 2.1 รุ่นที่มีเมนู Halcyon ตัวละครยังเล่นต่อด้วย Sheet เดิมได้ตามปกติ'],
+  not_21: ['Sheet นี้เป็นรุ่นเก่า', 'เว็บนี้อ่านและแก้ได้เฉพาะ GSheet 2.1 ของแคมเปญ เล่นต่อด้วย Sheet เดิมได้ตามปกติ หรือให้ Tally อัปเดตเป็น GSheet 2.1 ในไฟล์เดิมให้ ข้อมูลตัวละครย้ายไปด้วยและย้อนกลับได้'],
+  upgrade_busy: ['Sheet นี้อัปเดตเป็น GSheet 2.1 ค้างอยู่', 'แท็บเก่ายังอยู่ครบ เปิดหน้าอัปเดตเพื่อทำต่อหรือย้อนกลับ'],
   sheet_private: ['เปิด Sheet ไม่ได้', 'แชร์ Sheet ให้บัญชีบอทตามขั้นตอนด้านล่าง แล้วกดตรวจอีกครั้ง'],
   sheet_gone: ['ไม่พบไฟล์ Sheet', 'ไฟล์อาจถูกลบหรือลิงก์ในทะเบียนผิด'],
 };
@@ -62,6 +63,11 @@ const head = (r, tab, url) => { const { char: c, sheet: s } = r, img = s?.img ||
 async function char(n, id, tab, test, fresh) {
   const path = (test ? '/sheets/' : '/chars/') + id, url = `#/${test ? 't' : 'c'}/${id}`, r = await call('GET', path + (fresh ? '?fresh' : '')); if (n !== turn) return; const { char: c, sheet: s, problem } = r, why = WHY[problem];
   const title = () => { const im = $('.hero img'); if (im) im.onerror = () => im.remove(); document.title = (s?.name || c.name) + ' · Halcyon Desk'; };
+  if (tab === 'upgrade' && c.can && !['beyond', 'no_link', 'sheet_private', 'sheet_gone'].includes(problem)) {
+    $('#app').innerHTML = head(r, tab, url) + '<div id="rest-box"><p class="load">กำลังอ่าน Sheet เก่าและข้อมูลจากหนังสือ… <span id="pc"></span></p></div>'; title();
+    const [v, w] = await Promise.all([import('./restview.js'), import('./upgradeview.js')]), db = await v.rules(k => { const e = $('#pc'); if (e && n === turn) e.textContent = k + '%'; }).catch(e => { console.error(e); throw Object.assign(new Error('โหลดข้อมูลจากหนังสือไม่สำเร็จ ลองใหม่อีกครั้ง'), { code: 'data' }); }); if (n !== turn) return;
+    guard = w.unsaved; return w.upgradeView($('#rest-box'), r, path, db, share(r));
+  }
   if (tab && s) {
     $('#app').innerHTML = head(r, tab, url) + '<div id="rest-box"><p class="load">กำลังโหลดข้อมูลจากหนังสือ… <span id="pc"></span></p></div>'; title();
     const v = await import('./restview.js');
@@ -76,8 +82,8 @@ async function char(n, id, tab, test, fresh) {
   }
   $('#app').innerHTML = `${head(r, '', url)}
   ${c.clash ? '<section class="link warn"><h2>Sheet นี้ผูกกับผู้เล่นมากกว่า 1 คนในทะเบียน</h2><p>ดูได้อย่างเดียวจนกว่า DM จะแก้ทะเบียน</p></section>' : ''}
-  ${why ? `<section class="link warn"><h2>${why[0]}</h2><p>${why[1]}</p>${problem === 'not_21' && c.can ? `<p><a href="${LINKS.copy21}" target="_blank" rel="noopener">ทำสำเนา GSheet 2.1</a></p>` : ''}</section>` : ''}
-  ${c.can && (problem === 'sheet_private' || (s && !r.editor)) ? share(r) : ''}${s && r.editor && c.can ? '<p class="good">✓ Sheet เชื่อมกับ Tally แล้ว</p>' : ''}${s ? sheetView(s) : ''}`; title();
+  ${why ? `<section class="link warn"><h2>${why[0]}</h2><p>${why[1]}</p>${['not_21', 'upgrade_busy'].includes(problem) && c.can && !DEMO ? `<p><a class="btnlink main" href="${url}/upgrade">${problem === 'not_21' ? 'อัปเดตเป็น GSheet 2.1' : 'ทำต่อหรือย้อนกลับ'}</a></p>` : ''}</section>` : ''}
+  ${c.can && (problem === 'sheet_private' || (s && !r.editor)) ? share(r) : ''}${s && r.editor && c.can ? '<p class="good">✓ Sheet เชื่อมกับ Tally แล้ว</p>' : ''}${s ? sheetView(s) : ''}${s && r.upgraded && c.can ? `<p class="mut">Sheet นี้อัปเดตมาจากรุ่นเก่า <a href="${url}/upgrade">ย้อนกลับไปใช้ Sheet เก่า</a></p>` : ''}`; title();
 }
 async function setup(n) {
   const r = await call('GET', '/setup'); if (n !== turn) return; const { MSG } = await import('./api.js');
@@ -89,7 +95,7 @@ async function setup(n) {
   $('#tw').onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('button'), o = $('#twr'); b.disabled = true; o.textContent = 'กำลังทดสอบ…'; try { const x = await call('POST', '/test-write', { link: e.target.link.value }); o.textContent = `✓ เขียนได้: ${x.name} DOWNTIME ${x.was || 0} → ${x.next} แล้วคืนค่าเดิม`; } catch (x) { o.textContent = '✕ ' + x.message; } b.disabled = false; };
 }
 async function go(fresh) {
-  const n = ++turn, h = location.hash, at = /^#\/(c\/(\d{15,22})|t\/([\w-]{20,80}))(?:\/(rest|shop|level|rebuild))?$/.exec(h); guard = () => false; document.title = 'Halcyon Desk';
+  const n = ++turn, h = location.hash, at = /^#\/(c\/(\d{15,22})|t\/([\w-]{20,80}))(?:\/(rest|shop|level|rebuild|upgrade))?$/.exec(h); guard = () => false; document.title = 'Halcyon Desk';
   if (note) { toast(note); note = ''; }
   if (!me) { $('#app').innerHTML = `<section class="hello"><h1>จัดการตัวละครของคุณในที่เดียว</h1><p>เข้าสู่ระบบด้วย Discord เพื่อเปิดตัวละครจากทะเบียนของ The Halcyon Chronicles</p><button class="main" data-do="login">เข้าสู่ระบบด้วย Discord</button></section>`; return; }
   $('#app').innerHTML = '<p class="load">กำลังอ่านข้อมูล…</p>';

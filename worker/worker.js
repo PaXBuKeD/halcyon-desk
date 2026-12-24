@@ -6,10 +6,11 @@
  */
 import { Err, bad } from './err.js';
 import { login, callback, verify, sign } from './auth.js';
-import { registry, forget } from './registry.js';
+import { registry, forget, setType } from './registry.js';
 import { readTabs, readGrey, fileInfo, writeCells, syncFormulas, checkChanges, readCell, keyOf, maker, isOpen } from './google.js';
 import { post, hasHook, hookInfo, linkCard } from './discord.js';
 import * as RB from './rebuild.js';
+import * as UP from './upgrade.js';
 import { rebuildText } from '../js/rebuildtext.js';
 import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
 import { levelText } from '../js/leveltext.js';
@@ -27,7 +28,7 @@ async function open(env, id) {
   const out = { sheet: null, editor: false, problem: '' };
   try {
     const [tabs, look] = await Promise.all([readTabs(env, id), readGrey(env, id)]);
-    out.sheet = parseSheet(tabs, look.grey); if (out.sheet) out.sheet.notes = look.notes; if (!out.sheet) out.problem = 'not_21'; else out.editor = (await fileInfo(env, id)).editor;
+    out.sheet = parseSheet(tabs, look.grey); if (out.sheet) out.sheet.notes = look.notes; if (look.up === 'busy') { out.sheet = null; out.problem = 'upgrade_busy'; } else if (!out.sheet) out.problem = 'not_21'; else out.upgraded = look.up === 'done'; if (out.sheet) out.editor = (await fileInfo(env, id)).editor;
   } catch (e) {
     if (!(e instanceof Err) || !['sheet_private', 'sheet_gone', 'not_21'].includes(e.code)) throw e;
     if (!out.sheet) out.problem = e.code; // อ่านได้แต่ดูสิทธิ์ไม่ได้ = ยังไม่ได้แชร์ให้บอท
@@ -154,6 +155,19 @@ async function rebuildAct(env, user, kind, id, b) {
   const now = await reopen(env, t.sheet), rows = (Array.isArray(b.rows) ? b.rows : []).filter(Array.isArray); if (now.sheet?.hp && now.sheet.hp !== s.hp) rows.push(['HP สูงสุด', String(s.hp ?? '–'), String(now.sheet.hp)]);
   return { marked, ...(f?.n ? { formulas: f } : {}), ...await tell(env, t.thread, rebuildText({ name: now.sheet?.name || s.name, rows, gone: b.gone, dm: user.name }, plain)), ...now };
 }
+/** อัปเดต Sheet เก่าเป็น GSheet 2.1 ในไฟล์เดิม (worker/upgrade.js) เจ้าของหรือ DM เท่านั้น */
+async function upgradeTarget(env, user, kind, id) {
+  if (kind === 'sheets') { const f = await testFile(env, user, id); return { sheet: id, name: f.name, test: true }; }
+  const rows = await registry(env, true), r = rows.find(x => x.thread === id) || bad('no_char', 404), c = pub(r, user, rows); if (!c.can) bad(c.clash ? 'clash' : 'forbidden', 403); if (!isLive(env, user, c)) bad('beta_lock', 403);
+  if (r.type === 'D&D Beyond' || !r.sheet) bad('sheet_gone', 404); return { sheet: r.sheet, name: r.name };
+}
+async function upgrade(env, user, kind, id, b) {
+  const t = await upgradeTarget(env, user, kind, id); if (!b) return UP.look(env, t.sheet, TEMPLATE);
+  if (b.act === 'step') return UP.step(env, t.sheet, b.n, TEMPLATE); if (b.act === 'fill') return UP.fill(env, t.sheet, b);
+  if (b.act === 'finish') { const r = await UP.finish(env, t.sheet); let type = true; if (!t.test) try { await setType(env, t.sheet, 'GSheet 2.1'); } catch { type = false; } return { ...r, type, ...await reopen(env, t.sheet) }; }
+  if (b.act === 'undo') { const r = await UP.undo(env, t.sheet); if (!t.test) try { await setType(env, t.sheet, 'Sheet เก่า'); } catch { /* เปลี่ยนใน Notion เองได้ */ } return r; }
+  return bad('bad_kind');
+}
 async function rebuildQueue(env, user) {
   if (!user.dm) bad('forbidden', 403); const [list, rows] = await Promise.all([RB.pending(env), registry(env)]);
   return { list: list.map(r => ({ ...r, uid: undefined, test: !rows.some(x => x.thread === r.thread) })) };
@@ -222,12 +236,15 @@ async function route(req, env, u, user) {
   if (req.method === 'GET' && p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && !p[2]) return character(env, user, p[1], u.searchParams.has('fresh'));
   if (req.method === 'GET' && p[0] === 'setup') return user.dm ? setup(env) : bad('forbidden', 403);
   const file = /^[\w-]{20,80}$/.test(p[1] || ''), one = p[2] === 'rebuild' && !p[3] && ((p[0] === 'chars' && /^\d{15,22}$/.test(p[1])) || (p[0] === 'sheets' && file));
+  const up = p[2] === 'upgrade' && !p[3] && ((p[0] === 'chars' && /^\d{15,22}$/.test(p[1])) || (p[0] === 'sheets' && file));
+  if (req.method === 'GET' && up) return upgrade(env, user, p[0], p[1]);
   if (req.method === 'GET' && p[0] === 'rebuilds') return rebuildQueue(env, user);
   if (req.method === 'GET' && one) return rebuildInfo(env, user, p[0], p[1]);
   if (req.method === 'GET' && p[0] === 'sheets' && file && !p[2]) return testSheet(env, user, p[1]);
   if (req.method === 'POST') {
     const t = await req.text(); let b = {}; if (t.length > 1e6) bad('too_big', 413);
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
+    if (up) return upgrade(env, user, p[0], p[1], b);
     if (one) return rebuildAct(env, user, p[0], p[1], b);
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
