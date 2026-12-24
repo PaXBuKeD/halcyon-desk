@@ -16,7 +16,7 @@ CHARACTER_FORUM = "1571777814469017600" # forum ตัวละคร webhook �
 LIVE = "on"
 BUG_CHANNEL = "1576893796879437926" # ห้องแจ้งบั๊ก
 # "on" = ตรวจการ์ดหัวโพสต์ทุก 30 นาที ตัวละคร GSheet 2.1 ที่ยังไม่มีลิงก์เว็บนี้จะถูกใส่ให้
-CARD_LINKS = "off"
+CARD_LINKS = "on"
 
 [triggers]
 crons = ["*/30 * * * *"]
