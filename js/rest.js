@@ -112,11 +112,13 @@ export function restPlan(db, sheet, m, p) {
   // จัดกลุ่มเป็นรายช่องก่อน เพราะช่องเดียวอาจถูกล้างแล้วเติมใหม่
   const out = [], add = [];
 
+  // Spell ที่ตัวเลือกใหม่จะให้มา: ถ้าเตรียมเองอยู่แล้วให้ช่องเดิมกลายเป็นช่องเตรียมไว้ตลอด ไม่ลงซ้ำอีกช่อง
+  const gets = new Set(m.choices.flatMap((c, i) => { const v = p.choice[i]; if (c.pool || v === c.now) return []; return SPELL_LISTS.includes(c.id) ? optionSpells(db, c.c.sc, c, v, c.c.level) : c.id === 'daemonSide' ? daemonSpells(db, c.c.sc, v, c.c.level).cantrips : c.id === 'deadThree' ? [DEAD3[v]] : []; }).map(norm));
   if (m.spells) {
     const S = m.spells, rows = S.rows, had = new Map(rows.map(r => [norm(r.name), r]));
     let n = rows.filter(r => r.locked && r.on).length;
-    for (const r of rows) { if (r.locked) continue; const want = p.on.has(norm(r.name)); if (want) n++; if (want === r.on) continue; if (want) { put(r.tab, r.box, r.raw, 1); diff.push({ kind: 'Spell', add: r.name }); } else if (S.keepOff(r)) { put(r.tab, r.box, r.raw, 0); diff.push({ kind: 'Spell', del: r.name }); } else { out.push(r); diff.push({ kind: 'Spell', del: r.name }); } }
-    for (const k of p.on) if (!had.has(k)) { const s = db.spellByName.get(k); if (!s || !S.pick.includes(s)) { stop.push(`${s?.name || k} ไม่อยู่ในรายชื่อ Spell ที่แคมเปญอนุญาตสำหรับ Level นี้`); continue; } if (sheet.spells.some(x => x.always && norm(x.name) === k)) { stop.push(`${s.name} เตรียมไว้ตลอดจาก Feature อยู่แล้ว`); continue; } n++; add.push(s); diff.push({ kind: 'Spell', add: s.name }); }
+    for (const r of rows) { if (r.locked || gets.has(norm(r.name))) continue; const want = p.on.has(norm(r.name)); if (want) n++; if (want === r.on) continue; if (want) { put(r.tab, r.box, r.raw, 1); diff.push({ kind: 'Spell', add: r.name }); } else if (S.keepOff(r)) { put(r.tab, r.box, r.raw, 0); diff.push({ kind: 'Spell', del: r.name }); } else { out.push(r); diff.push({ kind: 'Spell', del: r.name }); } }
+    for (const k of p.on) if (!had.has(k) && !gets.has(k)) { const s = db.spellByName.get(k); if (!s || !S.pick.includes(s)) { stop.push(`${s?.name || k} ไม่อยู่ในรายชื่อ Spell ที่แคมเปญอนุญาตสำหรับ Level นี้`); continue; } if (sheet.spells.some(x => x.always && norm(x.name) === k)) { stop.push(`${s.name} เตรียมไว้ตลอดจาก Feature อยู่แล้ว`); continue; } n++; add.push(s); diff.push({ kind: 'Spell', add: s.name }); }
     const swaps = diff.filter(d => d.add).length;
     if (n > S.limit) warn.push(`เตรียม Spell ${n} บท เกินจำนวนที่เตรียมได้ ${S.limit} บท`);
     if (short && diff.length) { if (!S.short) late('Spell ', 1); else if (swaps > 1) warn.push('Memorize Spell เปลี่ยนได้ 1 บทต่อ Short Rest'); } else if (S.one && swaps > 1) warn.push(`${S.names.join(' และ ')} เปลี่ยน Spell ได้ 1 บทต่อ Long Rest (เปลี่ยนไป ${swaps} บท)`);
@@ -142,7 +144,7 @@ export function restPlan(db, sheet, m, p) {
     const gone = olds.map(o => sheet.spells.find(s => s.always && norm(s.name) === norm(o.name))).filter(Boolean);
     if (gone.length < olds.length) warn.push('Spell จากตัวเลือกเดิมบางบทไม่มีในช่องพื้นเทาของ Sheet ตรวจรายการ Spell หลังบันทึก');
     for (const g of gone) { out.push(g); diff.push({ kind: 'Spell จาก Feature', del: g.name }); }
-    for (const w of news) { const s = spell(w.name); if (!s) { warn.push(`ไม่พบ ${w.name} ในข้อมูล ต้องเพิ่มใน Sheet เอง`); continue; } diff.push({ kind: 'Spell จาก Feature', add: s.name }); if (sheet.spells.some(x => (x.always || !x.lv) && norm(x.name) === norm(s.name) && !gone.includes(x))) continue; add.push(Object.assign(Object.create(s), { always: true })); }
+    for (const w of news) { const s = spell(w.name); if (!s) { warn.push(`ไม่พบ ${w.name} ในข้อมูล ต้องเพิ่มใน Sheet เอง`); continue; } diff.push({ kind: 'Spell จาก Feature', add: s.name }); if (sheet.spells.some(x => (x.always || !x.lv) && norm(x.name) === norm(s.name) && !gone.includes(x))) continue; const own = sheet.spells.find(x => x.lv && !x.always && norm(x.name) === norm(s.name)); if (own) { put(own.tab, own.cell, own.name, own.name, { fill: 'grey' }); put(own.tab, own.box, own.raw, 1, { fill: 'grey' }); continue; } add.push(Object.assign(Object.create(s), { always: true })); }
   }
 
   const di = m.choices.findIndex(c => c.id === 'daemonSide'), side = di >= 0 && daemonSpells(db, m.choices[di].c.sc, p.choice[di], m.choices[di].c.level), off = side ? side.off.filter(n => p.on.has(norm(n))) : []; if (off.length) warn.push(offSide(off, side));

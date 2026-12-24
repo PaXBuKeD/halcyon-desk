@@ -61,6 +61,8 @@ export function stateOf(db, s) {
 
   // ---- ตัวเลือกของ Class ตามบรรทัดในรายการ Feature
   const used = new Set(); d = R.derive(db, st);
+  // Fighting Style ของ College of Swords เป็นตัวเลือกของ Subclass อยู่แล้ว ไม่ใช่ของ Class อื่นที่ปนมา
+  if (/swords/i.test(d.subclasses.Bard?._camp?.sheet || '')) { const i = styles.findIndex(f => has.has(norm('Fighting Style: ' + bare(f.label)))); if (i >= 0) styles.splice(i, 1); }
   for (const row of d.levelRows) {
     for (const c of R.levelChoices(db, st, d, row)) {
       if (c.type === 'order') row.lv.order = c.options.find(o => has.has(norm(o)));
@@ -87,8 +89,9 @@ export function stateOf(db, s) {
   d = R.derive(db, st); const home = Object.fromEntries(d.classOrder.map(c => [c, st.levels.find(l => l.cls === c)])), cas = d.spellcasting;
   const inList = (c, n) => { const x = spellOf(db, n); return !!x && spellFilter(db, `class=${c.listClass}`).includes(x); };
   const own = freeSpells(db, s, d, st.speciesAsk), always = [...s.spells.filter(x => x.always).map(x => x.name), ...own.values()];
-  for (const x of s.spells.filter(x => !x.always && !own.has(norm(x.name)))) {
-    const n = spellOf(db, x.name)?.name || x.name, c = cas.length < 2 ? cas[0] : cas.find(c => inList(c, n) && (x.lv ? x.lv <= c.maxLevel : (home[c.cls].spells?.cantrips.length || 0) < c.cantripsMax)) || cas.find(c => inList(c, n)) || cas[0];
+  const mineToo = s.spells.filter(x => !x.always && !own.has(norm(x.name))), belongs = cas.length > 1 ? splitSpells(mineToo.map(x => ({ x, n: spellOf(db, x.name)?.name || x.name })), cas, inList) : null;
+  for (const x of mineToo) {
+    const n = spellOf(db, x.name)?.name || x.name, c = belongs ? belongs.get(x) : cas[0];
     if (!c) continue; const lv = home[c.cls]; lv.spells = lv.spells || { cantrips: [], book: [] };
     if (!x.lv) lv.spells.cantrips.push(n); else { if (c.bookMax) lv.spells.book.push(n); if (x.on) (st.prepared[c.cls] = st.prepared[c.cls] || []).push(n); }
   }
@@ -108,6 +111,16 @@ export function stateOf(db, s) {
   for (const k of R.ABIL) st.base[k] = want[k];
   for (let i = 0; i < 12; i++) { const ab = R.derive(db, st).ab; if (R.ABIL.every(k => ab[k].total === want[k])) break; for (const k of R.ABIL) st.base[k] += want[k] - ab[k].total; }
   return { st, d: R.derive(db, st), warn, always: new Set(always.map(norm)) };
+}
+/** หลาย Class: Sheet ไม่ได้บอกว่า Spell ไหนของ Class ไหน แบ่งให้แต่ละ Class ไม่เกินจำนวนที่มีได้ บทที่อยู่ในรายชื่อ Class เดียวได้ที่ก่อน → Map */
+function splitSpells(list, cas, inList) {
+  const out = new Map(), used = new Map(cas.map(c => [c, { cantrip: 0, on: 0 }])), kind = x => (x.lv ? 'on' : 'cantrip'), max = (c, x) => (x.lv ? c.preparedMax : c.cantripsMax) || 0;
+  const rows = list.map(({ x, n }) => { const all = cas.filter(c => inList(c, n)), fit = all.filter(c => !x.lv || x.lv <= c.maxLevel); return { x, can: fit.length ? fit : all.length ? all : [cas[0]] }; });
+  for (const { x, can } of [...rows].sort((a, b) => a.can.length - b.can.length)) {
+    const count = !x.lv || x.on, book = x.lv && !x.on && can.find(c => c.bookMax), c = book || (count && can.find(c => used.get(c)[kind(x)] < max(c, x))) || can[0];
+    if (count) used.get(c)[kind(x)]++; out.set(x, c);
+  }
+  return out;
 }
 /**
  * Spell ที่เตรียมไว้ตลอดแต่ช่องไม่ได้เป็นพื้นเทา (Sheet ที่กรอกเอง หรือนำเข้าก่อนมีการลงสี) → Map ชื่อแบบเทียบ: ชื่อ
