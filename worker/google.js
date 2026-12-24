@@ -68,12 +68,18 @@ export function checkChanges(changes) {
     && (typeof c.to === 'number' ? Number.isFinite(c.to) : c.to.length <= 500) && (c.note === undefined || (typeof c.note === 'string' && c.note.length <= 20000)) && [undefined, 'grey', 'none'].includes(c.fill) && [undefined, true, false].includes(c.head);
   if (!Array.isArray(changes) || changes.length > 600 || !changes.every(ok) || new Set(changes.map(c => c.cell)).size !== changes.length) bad('bad_cells');
 }
+// เลขแท็บของไฟล์ไม่เปลี่ยน จำไว้ได้ เขียนไม่ผ่านเมื่อไรค่อยถามใหม่
+const IDS = new Map();
+async function tabIds(env, id) {
+  if (!IDS.has(id)) { const j = await g(env, `${S(id)}?fields=${encodeURIComponent('sheets.properties(sheetId,title)')}`); if (IDS.size > 500) IDS.clear(); IDS.set(id, Object.fromEntries(j.sheets.map(s => [s.properties.title, s.properties.sheetId]))); }
+  return IDS.get(id);
+}
 export async function writeCells(env, id, changes) {
   checkChanges(changes); if (!changes.length) return { n: 0 };
-  // อ่านทีละ 100 ช่อง ลิงก์จะได้ไม่ยาวเกิน / values:batchGet คืนผลตามลำดับที่ขอ
+  // อ่านทีละ 250 ช่อง ลิงก์จะได้ไม่ยาวเกิน (Google ให้บัญชีบอทอ่านได้ 60 ครั้งต่อนาที รวมทุกคน จึงอ่านให้น้อยครั้ง) / values:batchGet คืนผลตามลำดับที่ขอ
   const got = new Map();
-  for (let i = 0; i < changes.length; i += 100) {
-    const part = changes.slice(i, i + 100), j = await g(env, `${S(id)}/values:batchGet?${q(part.map(c => c.cell))}&valueRenderOption=FORMULA`);
+  for (let i = 0; i < changes.length; i += 250) {
+    const part = changes.slice(i, i + 250), j = await g(env, `${S(id)}/values:batchGet?${q(part.map(c => c.cell))}&valueRenderOption=FORMULA`);
     part.forEach((c, n) => { if (j.valueRanges?.[n]) got.set(c.cell, j.valueRanges[n].values?.[0]?.[0] ?? ''); });
   }
   const clash = [];
@@ -85,7 +91,7 @@ export async function writeCells(env, id, changes) {
     if (c.from !== null && !same(v, c.from)) clash.push({ cell: c.cell, from: c.from, now: v });
   }
   if (clash.length) throw new Err(409, 'changed', { cells: clash });
-  const meta = await g(env, `${S(id)}?fields=${encodeURIComponent('sheets.properties(sheetId,title)')}`), gid = Object.fromEntries(meta.sheets.map(s => [s.properties.title, s.properties.sheetId]));
+  const gid = await tabIds(env, id);
   // คำขอเดียว สำเร็จหรือล้มเหลวพร้อมกันทุกช่อง / stringValue ที่ขึ้นต้นด้วย = ไม่กลายเป็นสูตร
   const requests = changes.map(c => {
     const [, tab, col, row] = CELL.exec(c.cell), cell = { userEnteredValue: typeof c.to === 'number' ? { numberValue: c.to } : c.to === '' ? {} : { stringValue: c.to } }, fields = ['userEnteredValue'];
@@ -95,7 +101,7 @@ export async function writeCells(env, id, changes) {
     if (c.head !== undefined) { fields.push('userEnteredFormat.textFormat.bold', 'userEnteredFormat.textFormat.foregroundColor', 'userEnteredFormat.textFormat.foregroundColorStyle'); if (c.head) { const ink = { red: 67 / 255, green: 67 / 255, blue: 67 / 255 }; cell.userEnteredFormat = { ...cell.userEnteredFormat, textFormat: { bold: true, foregroundColor: ink, foregroundColorStyle: { rgbColor: ink } } }; } }
     return { updateCells: { rows: [{ values: [cell] }], fields: fields.join(','), start: { sheetId: gid[tab], rowIndex: +row - 1, columnIndex: colNum(col) - 1 } } };
   });
-  await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });
+  try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); throw e; }
   return { n: changes.length };
 }
 export async function readCell(env, id, cell) { const j = await g(env, `${S(id)}/values/${encodeURIComponent(cell)}?valueRenderOption=FORMULA`); return j.values?.[0]?.[0] ?? ''; }

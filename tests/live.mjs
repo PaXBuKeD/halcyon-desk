@@ -59,11 +59,11 @@ function formulas(db, who, s, d) {
   s.abilities.forEach(a => { const k = a.k.toLowerCase(); eq(a.k, d.ab[k].total, a.score); eq(a.k + ' mod', d.ab[k].mod, a.mod); });
   const save = new Set(d.saves); s.abilities.forEach(a => { const k = a.k.toLowerCase(), all = d.levelRows.some(r => r.clsName === 'Monk' && r.classLevel >= 14); eq('Save ' + a.k, save.has(k) || all, a.prof); });
   const AB = { Acrobatics: 'dex', 'Animal Handling': 'wis', Arcana: 'int', Athletics: 'str', Deception: 'cha', History: 'int', Insight: 'wis', Intimidation: 'cha', Investigation: 'int', Medicine: 'wis', Nature: 'int', Perception: 'wis', Performance: 'cha', Persuasion: 'cha', Religion: 'int', 'Sleight of Hand': 'dex', Stealth: 'dex', Survival: 'wis' };
-  for (const k of s.skills) { const x = d.skills[k.name], v = d.ab[AB[k.name]].mod + (x ? (x.exp ? 2 : 1) * d.pb : 0); if (v !== k.v) bug(who, `สูตร Skill ${k.name}: กฎ ${v} Sheet ${k.v}`); }
+  for (const k of s.skills) { const x = d.skills[k.name], v = d.ab[AB[k.name]].mod + (x ? (x.exp ? 2 : 1) * d.pb : (d.classLevels.Bard || 0) >= 2 ? Math.floor(d.pb / 2) : 0); /* Jack of All Trades */ const more = R.skillExtra(d, k.name); if (v + more !== k.v) bug(who, `สูตร Skill ${k.name}: กฎ ${v + more} Sheet ${k.v}`); }
   const slot = {}; (d.slots || []).forEach((n, i) => { if (n) slot[i + 1] = n; }); if (d.pact) slot[d.pact.level] = (slot[d.pact.level] || 0) + d.pact.count; eq('Slots', Object.entries(slot).map(x => x.join('×')), s.slots.map(x => x.lv + '×' + x.n));
   const c = d.spellcasting.find(x => norm(x.cls) === norm(s.casting?.cls)); if (c) { const m = d.ab[c.ability]?.mod; if (m !== undefined) { eq('Spell DC', 8 + d.pb + m, s.casting.dc); eq('Spell Attack', d.pb + m, s.casting.atk); } }
   // AC: เกราะและโล่ในช่อง EQUIPPED ITEMS
-  const worn = s.gear.map(n => findItem(db, n)).filter(Boolean), type = i => String(i.type || '').split('|')[0], armor = worn.find(i => ['LA', 'MA', 'HA'].includes(type(i))), dex = d.ab.dex.mod, free = d.acOptions.filter(o => !o.note);
+  const worn = s.gear.map(n => findItem(db, n + ' Armor') || findItem(db, n)).filter(Boolean), type = i => String(i.type || '').split('|')[0], armor = worn.find(i => ['LA', 'MA', 'HA'].includes(type(i))), dex = d.ab.dex.mod, free = d.acOptions.filter(o => !o.note);
   const ac = (armor ? armor.ac + (type(armor) === 'LA' ? dex : type(armor) === 'MA' ? Math.min(2, dex) : 0) + (d.feats.some(f => norm(f.name) === 'defense') ? 1 : 0) : Math.max(...free.map(o => o.ac))) + (worn.some(i => type(i) === 'S') ? 2 : 0);
   if (ac !== s.ac) bug(who, `สูตร AC: กฎ ${ac} Sheet ${s.ac} (${s.species} / ${s.gear.join(', ')} / ${d.acOptions.map(o => o.label + ' ' + o.ac).join(', ')})`);
   if (d.spellcasting.length && !c) bug(who, 'ช่อง Spellcasting Class ว่างหรือไม่ตรง: ' + (s.casting?.cls || 'ว่าง'));
@@ -71,11 +71,11 @@ function formulas(db, who, s, d) {
   if (/#REF|#N\/A|#VALUE|#NAME|#DIV|#ERROR/.test(JSON.stringify(s))) bug(who, 'มีสูตรที่ error: ' + (JSON.stringify(s).match(/.{40}#(REF|N\/A|VALUE|NAME|DIV|ERROR).{10}/) || [''])[0]);
 }
 
-export async function run(id, { list = [], seed = 1, steps = ['level', 'rest', 'trade'], rounds = 1 } = {}) {
-  Object.assign(out, { log: [], bugs: [], ran: {}, busy: 0, done: false }); const path = '/sheets/' + id;
+export async function run(id, { list = [], seed = 1, steps = ['level', 'rest', 'trade'], rounds = 1, from = 0 } = {}) {
+  Object.assign(out, { log: [], bugs: [], ran: {}, busy: 0, done: false, stop: false }); const path = '/sheets/' + id;
   try {
     const db = await rules(); if (!Array.isArray(list)) list = sample(db, list); let S = null, prev = (await api('GET', path)).sheet;
-    for (const [n, [cls, sub, lv, multi]] of list.entries()) {
+    for (const [n, [cls, sub, lv, multi]] of list.entries()) { if (n < from) continue; if (out.stop) break; out.n = n;
       const who = `${sub} ${cls}${multi ? ' / ' + multi : ''} ${lv}`; out.now = who; S = makeSim(db, seed * 100 + n); const { rnd, pick } = S;
       try {
         // สร้างถึง Level ที่ต้องการใน Sheet จำลองก่อน แล้วใส่ลง Sheet จริงทีเดียว
