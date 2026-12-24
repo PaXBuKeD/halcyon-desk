@@ -149,7 +149,7 @@ export function restPlan(db, sheet, m, p) {
     let i = rest.findIndex(r => r.lv === s.level && !!r.always === !!s.always); if (i < 0) i = rest.findIndex(r => r.lv === s.level);
     const r = i >= 0 ? rest.splice(i, 1)[0] : null, to = r || free(s.level);
     if (!to) { stop.push(`ช่อง Spell Level ${s.level} ใน Sheet เต็ม ใส่ ${s.name} ไม่ได้`); continue; }
-    const fill = !!s.always === !!(r && r.always) ? {} : { fill: s.always ? 'grey' : 'none' };
+    const fill = !!s.always === !!(r && r.always && !r.late) ? {} : { fill: s.always ? 'grey' : 'none' };
     put(to.tab, to.cell, r ? r.name : '', s.name, { note: spellNote(s), ...fill });
     put(to.tab, to.box, r ? r.raw : null, s.level ? 1 : 'c', fill);
   }

@@ -74,4 +74,6 @@
 - Spell ที่ได้จาก Feature และเตรียมไว้ตลอดดูจากพื้นเทา #d9d9d9 ที่ Character Builder ลงไว้ ถ้าผู้เล่นเปลี่ยนสีช่องเอง เว็บจะนับเป็น Spell ที่เตรียมเอง
 - ทดสอบกฎกับข้อมูลหนังสือจริง: `node tests/rules.mjs` (ต้องต่ออินเทอร์เน็ต)
 - ทดสอบอัปเวล: `node tests/levels.mjs [รอบ] [เลขสุ่ม] [Class]` สุ่มตัวละครทุก Subclass ไล่ Level 1–20 รันทุกครั้งที่ซิงก์กฎจาก Builder
+- ทดสอบกับ Google Sheets จริง: ล็อกอินบนเว็บด้วยบัญชี DM แล้วพิมพ์ใน Console `(await import('./tests/live.mjs')).run('ID ของไฟล์ TEST', { list: { per: 2, multi: 4, seed: 1 } })` ระบบจะเขียนตัวละครสุ่มลงไฟล์ TEST แล้วลองอัปเวล Rest และซื้อขายจริง เทียบกับกฎและสูตรใน Sheet ผลอยู่ใน `out` ของไฟล์เดียวกัน **ข้อมูลเดิมในไฟล์ TEST จะถูกแทนที่**
+- เปิดคำอธิบายของทุกตัวเลือกว่าครบไหม: `AUDIT=1 node tests/levels.mjs 1 3 Wizard`
 - ทดสอบระบบหลังบ้าน: `node tests/run.mjs` (Node 22 ขึ้นไป) / เปิดดูในเครื่อง: `python3 -m http.server` แล้วเข้า `http://localhost:8000`

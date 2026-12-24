@@ -15,7 +15,7 @@ import { catalog, itemNote } from '../js/rules/shop.js';
 import { HALF, FULL, GEM } from '../js/prices.js';
 import { findItem } from '../js/rules/equip.js';
 import { build } from '../scripts/prices.mjs';
-import { TABS, GREY_DEMO, setCell } from '../js/sample.js';
+import { TABS, GREY_DEMO, setCell, grid } from '../js/sample.js';
 const db = await loadAll(JSON.parse(fs.readFileSync(new URL('../js/rules/campaign.json', import.meta.url))));
 await loadCompanions(db);
 let n = 0; const t = (name, f) => { f(); n++; console.log('✓', name); };
@@ -77,7 +77,7 @@ t('Item มาจากหนังสือที่แคมเปญใช้
   assert.deepEqual([findItem(db, 'Bag of Holding').weight, findItem(db, 'revolver|valdagunslinger').source, findItem(db, 'bullet|valdagunslinger').name], [5, 'XDMG', 'Firearm Bullet']);
 });
 // บั๊กที่พบตอนทดสอบกับ Google Sheets จริง
-import { stateOf, addLevel, levelPlan } from '../js/levelup.js';
+import { stateOf, addLevel, levelPlan, markAlways } from '../js/levelup.js';
 import { makeSim } from './sim.mjs';
 import * as R from '../js/rules/rules.js';
 import { featureNotes } from '../js/rules/sheet.js';
@@ -100,5 +100,12 @@ t('Prone Defense ไม่ลงช่องที่สูตรหาคำว
 });
 t('HP ปัจจุบันเพิ่มเท่ากับ HP สูงสุดที่เพิ่ม ช่องว่างไม่ถูกเติม', () => {
   const S = makeSim(db, 1), go = v => { const T = S.fresh(hero('Fighter', 1)); if (v !== '') setCell(T.tabs, 'v2.1!R17', v); const s = S.read(T), a = stateOf(db, s); return levelPlan(db, s, a.st, a.d, addLevel(a.st, 'Fighter')).changes.find(c => c.cell === 'v2.1!R17')?.to; }; assert.equal(go(5), 13); assert.equal(go(''), undefined);
+});
+t('Sheet ที่กรอกเอง: Spell เตรียมไว้ตลอดที่ไม่ได้ลงสีไม่ถูกนับ อ่าน "Feat: ชื่อ" ได้ อัปเวลไม่ขยับบรรทัดเดิม และไม่ติ๊ก Skill ที่ผู้เล่นไม่ได้ติ๊ก', () => {
+  const T = { 'v2.1': [], Additional: [], Inventory: grid({ D12: 700 }) }, V = { AR59: '▽ web: x', C6: 'Hand', T5: 'Reanimator Artificer 5', T7: 'Hexblood', AJ11: 'Noble', AL6: 5, U16: 38, R17: 38, H14: 3, C16: 10, C21: 10, C26: 14, C31: 18, C36: 10, C41: 10, C91: 'Artificer', C59: 'Class', C60: 'Spellcasting', C61: "Tinker's Magic", C81: 'Epic Boon', P59: 'Origin', P60: 'Feat: Skilled', P66: 'Feat: Fey-Touched', P76: 'Reanimator', P77: 'Reanimator Spells', P79: 'Reanimated Companion', P80: 'Strange Modifications', AC59: 'Race', AC60: 'Darkvision',
+    D100: 'False Life', C100: 1, D101: 'Witch Bolt', C101: 1, D102: 'Silvery Barbs', C102: 1, D103: 'Cure Wounds', C103: 1, N106: 'Blindness/Deafness', M106: 1, N107: 'Enhance Ability', M107: 1, N108: 'Misty Step', M108: 1 };
+  for (const [k, v] of Object.entries(V)) setCell(T, 'v2.1!' + k, v); R.SKILLS.forEach((k, i) => setCell(T, 'v2.1!J' + (25 + i), k.name));
+  const raw = { ...parseSheet(T, new Set()), notes: {} }, b = stateOf(db, raw), s = markAlways(raw, b.always), m = restModel(db, s); assert.deepEqual([[...startPick(m).on], m.spells.limit, m.spells.always.length], [['curewounds'], 6, 6]); assert.deepEqual(b.st.prepared, { Artificer: ['Cure Wounds'] });
+  const q = levelPlan(db, raw, b.st, b.d, addLevel(b.st, 'Artificer')), feat = q.changes.filter(c => /^v2.1!(C|P|AC)(59|[678]\d)$/.test(c.cell)); assert.deepEqual(q.stop, []); assert.deepEqual(feat.map(c => [c.cell, c.from]), [['v2.1!P81', '']]); assert(!q.diff.some(x => x.kind === 'Skill')); assert.equal(q.changes.filter(c => c.fill === 'grey').length, 12);
 });
 console.log(`ผ่านครบ ${n} ข้อ`);

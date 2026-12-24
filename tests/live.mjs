@@ -64,7 +64,7 @@ function formulas(db, who, s, d) {
   const c = d.spellcasting.find(x => norm(x.cls) === norm(s.casting?.cls)); if (c) { const m = d.ab[c.ability]?.mod; if (m !== undefined) { eq('Spell DC', 8 + d.pb + m, s.casting.dc); eq('Spell Attack', d.pb + m, s.casting.atk); } }
   // AC: เกราะและโล่ในช่อง EQUIPPED ITEMS
   const worn = s.gear.map(n => findItem(db, n + ' Armor') || findItem(db, n)).filter(Boolean), type = i => String(i.type || '').split('|')[0], armor = worn.find(i => ['LA', 'MA', 'HA'].includes(type(i))), dex = d.ab.dex.mod, free = d.acOptions.filter(o => !o.note);
-  const ac = (armor ? armor.ac + (type(armor) === 'LA' ? dex : type(armor) === 'MA' ? Math.min(2, dex) : 0) + (d.feats.some(f => norm(f.name) === 'defense') ? 1 : 0) : Math.max(...free.map(o => o.ac))) + (worn.some(i => type(i) === 'S') ? 2 : 0);
+  const ac = (armor ? armor.ac + (type(armor) === 'LA' ? dex : type(armor) === 'MA' ? Math.min(2, dex) : 0) + (d.feats.some(f => norm(f.name) === 'defense') ? 1 : 0) : Math.max(...free.map(o => o.ac))) + (armor ? d.acOptions.filter(o => o.note).reduce((n, o) => n + +(/\(\+(\d+)/.exec(o.label) || [0, 0])[1], 0) : 0) + (worn.some(i => type(i) === 'S') ? 2 : 0);
   if (ac !== s.ac) bug(who, `สูตร AC: กฎ ${ac} Sheet ${s.ac} (${s.species} / ${s.gear.join(', ')} / ${d.acOptions.map(o => o.label + ' ' + o.ac).join(', ')})`);
   if (d.spellcasting.length && !c) bug(who, 'ช่อง Spellcasting Class ว่างหรือไม่ตรง: ' + (s.casting?.cls || 'ว่าง'));
   for (const a of s.attacks) if (!/^[+-]?\d+/.test(a.hit) || !/\d/.test(a.dmg)) bug(who, `อาวุธ ${a.name} Sheet คิดค่าไม่ได้: ${a.hit} ${a.dmg.slice(0, 40)}`);

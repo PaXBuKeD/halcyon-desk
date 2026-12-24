@@ -4,7 +4,7 @@ import { openPicker } from './picker.js';
 import { renderEntries } from './rules/render.js';
 import { featureNotes } from './rules/sheet.js';
 import * as R from './rules/rules.js';
-import { stateOf, classChoices, addLevel, levelPlan, bare } from './levelup.js';
+import { stateOf, markAlways, classChoices, addLevel, levelPlan, bare } from './levelup.js';
 import { asksOf, checkAsks } from './levelasks.js';
 import { levelText } from './leveltext.js';
 import { plain } from './trade.js';
@@ -17,7 +17,7 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 export function levelView(box, r, path, db) {
   let s = r.sheet, base, st = null, cls = '', dt = false, busy = false, last = null, asks = [], plan = null; dirty = false;
   const dlg = document.querySelector('#dlg'), canSave = r.char.can && r.editor && r.live;
-  const start = () => { base = stateOf(db, s); st = null; cls = ''; asks = []; plan = null; dt = false; };
+  const start = () => { base = stateOf(db, s); s = markAlways(s, base.always); st = null; cls = ''; asks = []; plan = null; dt = false; };
   /** คำถามบางข้อขึ้นกับคำตอบข้ออื่น จึงคิดใหม่ทุกครั้ง */
   const work = () => { asks = asksOf(db, s, base.st, base.d, st).asks; plan = levelPlan(db, s, base.st, base.d, st); };
   const setClass = c => { cls = c; st = addLevel(base.st, c); work(); draw(); };
@@ -57,7 +57,7 @@ export function levelView(box, r, path, db) {
   /** คำตอบที่ใช้ไม่ได้แล้วหลังเปลี่ยนข้ออื่น เอาออก (เช่น Spell ที่ลบจาก Spellbook ยังถูกเตรียมไว้) */
   function prune() { for (let n = 0; n < 4; n++) { work(); const a = asks.find(x => x.picked.some(p => !x.items.some(i => i.id === p && (!i.off || i.star)))); if (!a) return; a.set(a.picked.filter(p => a.items.some(i => i.id === p && !i.off))); } work(); }
   /** สรุปเป็นหัวข้อสำหรับโพสต์ */
-  const picks = () => { const m = new Map(); for (const d of plan.diff) { const k = (d.kind === 'Feature' && d.add ? 'Feature ใหม่' : d.kind) + (d.del ? ' ที่เอาออก' : ''); if (d.kind === 'Feature' && d.del) continue; m.set(k, [...(m.get(k) || []), d.add || d.del]); } const sub = st.levels[st.levels.length - 1].subclass; return [...(sub ? [['Subclass', [sub]]] : []), ...m]; };
+  const picks = () => { const m = new Map(); for (const d of plan.diff) { const k = (d.kind === 'Feature' && d.add ? 'Feature ใหม่' : d.kind) + (d.del ? ' ที่เอาออก' : ''); if ((d.kind === 'Feature' && d.del) || d.quiet) continue; m.set(k, [...(m.get(k) || []), d.add || d.del]); } const sub = st.levels[st.levels.length - 1].subclass; return [...(sub ? [['Subclass', [sub]]] : []), ...m]; };
   function review() {
     const chk = checkAsks(asks), w = warns(chk), post = !!r.char.thread, P = picks(), text = levelText({ name: s.name, from: s.cls, to: plan.sum.to, level: plan.sum.level, hpWas: s.hp, hp: plan.sum.hp, dt: dt ? [s.dt, s.dt - 10] : null, picks: P }, plain);
     dlg.innerHTML = `<h2>ตรวจก่อนบันทึก</h2>${chk.need.length || w.length ? `<div class="wbox">${chk.need.length ? `<b>ยังเลือกไม่ครบ</b><ul>${chk.need.map(a => `<li>${esc(a.title)}</li>`).join('')}</ul>` : ''}${w.length ? `<b>ตรวจอีกครั้ง</b><ul>${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${chk.need.length ? '<p>บันทึกต่อได้ แต่ส่วนที่ขาดต้องแก้ใน Sheet เอง</p>' : ''}</div>` : ''}<p class="mut">${post ? 'Tally จะโพสต์ข้อความนี้ลง thread ของตัวละคร' : 'ไฟล์ทดสอบ เขียนลง Sheet แต่ไม่โพสต์ลง Discord'}</p>${postBox.look(text)}<p class="err" id="se" role="alert"></p><p class="end"><button data-close>กลับไปแก้</button><button class="main" id="sv"${canSave ? '' : ' disabled'}>${post ? 'บันทึกและโพสต์' : 'บันทึกลง Sheet'}</button></p>`;

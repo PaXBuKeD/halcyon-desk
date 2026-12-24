@@ -43,7 +43,7 @@ export function stateOf(db, s) {
   if (sp) speciesOf(db, s, st, sp);
 
   // ---- Feat: จากช่องซ่อน AR60 และหมวด ORIGIN กับ FEATS ในรายการ
-  const feats = R.featPickerItems(db, ALL_FEATS), named = [...tokens(s.cells.AR60, 'feat').map(t => t.replace(/^feat:\s*/i, '')), ...lines.filter(l => /^(FEATS|ORIGIN)/i.test(l.head)).map(l => l.text)], got = [];
+  const feats = R.featPickerItems(db, ALL_FEATS), named = [...tokens(s.cells.AR60, 'feat').map(t => t.replace(/^feat:\s*/i, '')), ...lines.filter(l => /^(FEATS|ORIGIN)/i.test(l.head) || /^Feat:\s*\S/i.test(l.text)).map(l => l.text.replace(/^Feat:\s*/i, ''))], got = [];
   for (const raw of named.sort((a, b) => /\(/.test(b) - /\(/.test(a))) {
     const abil = (/\((strength|dexterity|constitution|intelligence|wisdom|charisma)\)\s*$/i.exec(raw) || [])[1], n = abil ? raw.replace(/\s*\([^)]*\)\s*$/, '') : raw;
     const hit = feats.find(f => norm(f.label) === norm(n)) || feats.find(f => norm(f.feat.name) === norm(n)); if (!hit) continue;
@@ -76,7 +76,8 @@ export function stateOf(db, s) {
   // ---- Spell
   d = R.derive(db, st); const home = Object.fromEntries(d.classOrder.map(c => [c, st.levels.find(l => l.cls === c)])), cas = d.spellcasting;
   const inList = (c, n) => { const x = spellOf(db, n); return !!x && spellFilter(db, `class=${c.listClass}`).includes(x); };
-  for (const x of s.spells.filter(x => !x.always)) {
+  const own = freeSpells(db, s, d), always = [...s.spells.filter(x => x.always).map(x => x.name), ...own.values()];
+  for (const x of s.spells.filter(x => !x.always && !own.has(norm(x.name)))) {
     const n = spellOf(db, x.name)?.name || x.name, c = cas.length < 2 ? cas[0] : cas.find(c => inList(c, n) && (x.lv ? x.lv <= c.maxLevel : (home[c.cls].spells?.cantrips.length || 0) < c.cantripsMax)) || cas.find(c => inList(c, n)) || cas[0];
     if (!c) continue; const lv = home[c.cls]; lv.spells = lv.spells || { cantrips: [], book: [] };
     if (!x.lv) lv.spells.cantrips.push(n); else { if (c.bookMax) lv.spells.book.push(n); if (x.on) (st.prepared[c.cls] = st.prepared[c.cls] || []).push(n); }
@@ -86,7 +87,7 @@ export function stateOf(db, s) {
     if (own.length) { own.forEach(v => used.add(def.feature + v)); row.lv.fc = { ...row.lv.fc, [def.id]: own }; }
   }
   // Spell ที่ Feat, Species หรือ Subclass ให้เลือก: หาจากช่องพื้นเทา
-  d = R.derive(db, st); const fixed = new Set(d.grants.flatMap(g => (g.fixed || []).map(norm))), grey = s.spells.filter(x => x.always && !fixed.has(norm(x.name))).map(x => x.name);
+  d = R.derive(db, st); const fixed = new Set(d.grants.flatMap(g => (g.fixed || []).map(norm))), grey = always.filter(n => !fixed.has(norm(n)));
   for (const g of d.grants) if (!g.fixed && !g.toBook && g.options?.length) { const list = []; for (let i = 0; i < grey.length && list.length < g.count;) { const o = g.options.find(x => norm(x.name) === norm(grey[i])); if (o) { list.push(o.name); grey.splice(i, 1); } else i++; } if (list.length) st.grants[g.id] = list; }
 
   const mast = s.masteryCells.filter(x => /^Weapon Mastery:/i.test(x.text)).map(x => bare(x.text).replace(/\s*\([^)]*\)\s*$/, '')), first = Object.keys(d.mastery.perRow)[0];
@@ -96,8 +97,21 @@ export function stateOf(db, s) {
   const top = cls.some(c => c.cls === 'Barbarian' && c.level >= 20), want = Object.fromEntries(s.abilities.map(a => { const k = low(a.k), b = a.base || a.score || 10, t = listOf(s.resist, '~').map(x => OVER.exec(x)).find(m => m && low(m[1]).startsWith(k)); return [k, t ? +t[2] : top && ['str', 'con'].includes(k) ? Math.max(b, Math.min(25, b + 4)) : b]; }));
   for (const k of R.ABIL) st.base[k] = want[k];
   for (let i = 0; i < 12; i++) { const ab = R.derive(db, st).ab; if (R.ABIL.every(k => ab[k].total === want[k])) break; for (const k of R.ABIL) st.base[k] += want[k] - ab[k].total; }
-  return { st, d: R.derive(db, st), warn };
+  return { st, d: R.derive(db, st), warn, always: new Set(always.map(norm)) };
 }
+/**
+ * Spell ที่เตรียมไว้ตลอดแต่ช่องไม่ได้เป็นพื้นเทา (Sheet ที่กรอกเอง หรือนำเข้าก่อนมีการลงสี) → Map ชื่อแบบเทียบ: ชื่อ
+ * 1) Subclass, Feat หรือ Species ให้มาแบบระบุชื่อ 2) ให้เลือกเอง และเป็น Spell ที่ Class ของตัวละครเรียนไม่ได้
+ */
+function freeSpells(db, s, d) {
+  const out = new Map(), left = s.spells.filter(x => !x.always), give = d.grants.filter(g => g.kind !== 'expanded' && !g.toBook), fixed = new Set(give.flatMap(g => (g.fixed || []).map(norm)));
+  for (const x of left) if (fixed.has(norm(x.name))) out.set(norm(x.name), x.name);
+  const grey = s.spells.filter(x => x.always).map(x => norm(x.name)), extra = new Set(d.grants.filter(g => g.kind === 'expanded').flatMap(g => R.expandedSpells(db, g).map(q => norm(q.name)))), learn = n => { const q = spellOf(db, n); return !q || extra.has(norm(n)) || d.spellcasting.some(c => spellFilter(db, `class=${c.listClass}`).includes(q)); };
+  for (const g of give) if (!g.fixed && g.options?.length) { let n = g.count - grey.filter(k => g.options.some(o => norm(o.name) === k)).length; for (const x of left) { if (n <= 0) break; const k = norm(x.name); if (out.has(k) || learn(x.name) || !g.options.some(o => norm(o.name) === k)) continue; out.set(k, x.name); n--; } }
+  return out;
+}
+/** ชีทที่รู้แล้วว่า Spell ไหนเตรียมไว้ตลอด (late = ช่องยังไม่เป็นพื้นเทา อัปเวลครั้งถัดไปจะลงสีให้) */
+export const markAlways = (s, always) => (s.spells.some(x => !x.always && always.has(norm(x.name))) ? { ...s, spells: s.spells.map(x => (!x.always && always.has(norm(x.name)) ? { ...x, always: true, late: true } : x)) } : s);
 /** สายและตัวเลือกของ Species: เลือกอันที่ Spell กับ Trait ใน Sheet ตรงที่สุด ถ้ามีหลายอันเท่ากันและมีผลตอนอัปเวล หน้าเว็บจะถาม */
 function speciesOf(db, s, st, sp) {
   const vers = sp.chooseVersion ? R.speciesVersions(db, sp).map(v => v._versionName) : [''], opts = sp.options?.length ? sp.options : [''], have = new Set([...s.spells, ...s.lines.map(l => ({ name: l.text }))].map(x => norm(x.name)));
@@ -133,6 +147,15 @@ export function mergeFeatures(db, s, st0, d0, st, d) {
     if (!to) continue; if (cls) to.head = g.head; prev = to;
     for (const t of items) { to.items.push({ text: t, note: noteOf(t) }); added.push(t); }
   }
+  // ชีทที่จัดหัวข้อเอง (ไม่มีหัวแบบ "CLERIC 5 · LIFE" ของ Character Builder): ไม่ขยับบรรทัดเดิม ใส่ของใหม่ในช่องว่างใต้ Feature ของ Class
+  if (heads.length && !heads.some(h => d0.classOrder.some(c => clsRe(c).test(h)))) {
+    const cells = {}, column = c => Array.from({ length: FEATS.rows[1] - FEATS.rows[0] + 1 }, (_, i) => c + (FEATS.rows[0] + i)), filled = a => String(s.cells[a] ?? '').trim(), mine = new Set(flat(g0).map(norm)), gone2 = new Set(removed.map(norm));
+    for (const c of FEATS.cols) for (const a of column(c)) if (filled(a) && !gone2.has(norm(filled(a)))) cells[a] = { text: filled(a), note: notes[a] || '', head: isHead(filled(a)) };
+    const home = FEATS.cols.map(c => [c, column(c).filter(a => cells[a] && mine.has(norm(cells[a].text)))]).sort((x, y) => y[1].length - x[1].length)[0], first = column(home[0]), from = first.indexOf(home[1][home[1].length - 1]) + 1;
+    const room = [...first.slice(from), ...FEATS.cols.filter(c => c !== home[0]).flatMap(column), ...first.slice(0, from)].filter(a => !cells[a]), left = [];
+    for (const t of added) { const a = room.shift(); if (a) cells[a] = { text: t, note: noteOf(t), head: false }; else left.push(t); }
+    return { cells, left, added, removed, lines: Object.keys(cells).length, heads };
+  }
   const groups = old.filter(g => g.items.length || g.head).map(g => ({ head: g.head, items: g.items })), all = groups.reduce((n, g) => n + g.items.length + 1, 0);
   // จัดแบบเดียวกับ Builder ก่อน ถ้าไม่พอค่อยเรียงชิดกัน
   const key = new Map(); groups.forEach((g, i) => g.items.forEach((it, j) => key.set(`\u0001${i}.${j}`, it)));
@@ -159,6 +182,7 @@ function placeSpells(db, s, ops, put, stop) {
 const slotText = d => [...(d.slots || []).map((n, i) => n && `Level ${i + 1} ×${n}`), d.pact && `Pact Level ${d.pact.level} ×${d.pact.count}`].filter(Boolean).join(', ');
 /** → { changes, diff, warn, stop, sum } สิ่งที่ต้องเขียนลง Sheet เมื่ออัปจาก st0 เป็น st */
 export function levelPlan(db, s, st0, d0, st) {
+  s = markAlways(s, new Set(freeSpells(db, s, d0).keys()));
   const d = R.derive(db, st), row = lastRow(d), changes = [], diff = [], warn = [], stop = [], C = s.cells, text = v => String(v ?? '').trim();
   const put = (tab, cell, from, to, more = {}) => { if (text(from) !== text(to) || more.note !== undefined || more.fill || more.head !== undefined) changes.push({ cell: `${tab}!${cell}`, from, to, ...more }); }, main = (cell, to, more) => put('v2.1', cell, C[cell] ?? '', to, more);
   main('T5', classString(db, st, d));
@@ -166,7 +190,8 @@ export function levelPlan(db, s, st0, d0, st) {
 
   // ---- Ability, Skill
   s.abilities.forEach(a => { const k = low(a.k), was = d0.ab[k].total, now = d.ab[k].total; if (was === now) return; put('v2.1', a.cell, a.base ?? '', a1[a.cell]); diff.push({ kind: 'Ability', add: `${a.k} ${was} → ${now}` }); });
-  for (const k of s.skills) { const x = d.skills[k.name], to = !x ? 0 : x.exp ? 'e' : 1, was = k.prof === 'e' ? 'e' : k.prof === '1' ? 1 : 0; if (!to || to === was || was === 'e') continue; put('v2.1', k.cell, k.raw, to); diff.push({ kind: to === 'e' ? 'Expertise' : 'Skill', add: k.name }); }
+  const rank = x => (!x ? 0 : x.exp ? 'e' : 1); // เฉพาะที่ Level นี้ให้ ช่องที่ผู้เล่นไม่ได้ติ๊กไว้ก่อนแล้วไม่ไปติ๊กให้
+  for (const k of s.skills) { const to = rank(d.skills[k.name]); if (to === rank(d0.skills[k.name])) continue; const was = k.prof === 'e' ? 'e' : k.prof === '1' ? 1 : 0; if (!to || to === was || was === 'e') continue; put('v2.1', k.cell, k.raw, to); diff.push({ kind: to === 'e' ? 'Expertise' : 'Skill', add: k.name }); }
 
   // ---- ภาษา Tool และ Proficiency
   const know = setDiff(d.extraLanguages.map(x => x.name), [...d0.extraLanguages.map(x => x.name), ...s.langs, 'Common']), blanks = r => r.filter(c => !text(C[c])), langRoom = blanks(Array.from({ length: 11 }, (_, i) => 'R' + (46 + i))); let more53 = [];
@@ -196,6 +221,7 @@ export function levelPlan(db, s, st0, d0, st) {
     for (const n of setDiff(p1, p0)) { if (book.some(b => norm(b) === norm(n))) continue; const x = find(n); if (x?.always) { stop.push(`${n} เตรียมไว้ตลอดจาก Feature อยู่แล้ว`); continue; } if (x) { if (!x.on) ops.flip.push(x); } else ops.add.push({ name: n, on: true }); diff.push({ kind: 'Spell ที่เตรียม', add: n }); }
     if (c.preparedMax && p1.length > c.preparedMax) warn.push(`${c.cls} เตรียม Spell ${p1.length} บท เกินจำนวนที่เตรียมได้ ${c.preparedMax} บท`);
   }
+  const late = s.spells.filter(x => x.late); for (const x of late) if (!ops.grey.includes(x) && !ops.out.includes(x)) ops.grey.push(x); if (late.length) diff.push({ kind: 'เตรียมไว้ตลอดอยู่แล้ว ลงพื้นเทาในช่องให้', add: late.map(x => x.name).join(', '), quiet: true });
   placeSpells(db, s, ops, put, stop);
 
   // ---- รายการ Feature
