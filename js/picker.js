@@ -11,7 +11,7 @@ const box = () => { let e = document.querySelector('#pk'); if (!e) { e = documen
  */
 export function openPicker({ title, items, multi, limit, selected = [], detail, done, focus, pickText = 'เลือกบทนี้', foot, sorts = [], range, keep = {} }) {
   const m = box(), $ = s => m.querySelector(s), byId = new Map(items.map(i => [i.id, i])), sel = {};
-  let on = [...selected], q = '', grp = '', cur = focus || (multi ? null : selected[0]) || null, open = false, lo = null, hi = null;
+  let on = [...selected], q = '', grp = '', cur = focus || (multi || innerWidth <= 760 ? null : selected[0]) || null, open = false, lo = null, hi = null;
   const vals = (i, n) => [].concat(i.f?.[n] ?? []), names = [...new Set(items.flatMap(i => Object.keys(i.f || {})))];
   const opts = Object.fromEntries(names.map(n => [n, [...new Set(items.flatMap(i => vals(i, n)).filter(x => x !== '' && x != null).map(String))].sort(byNum)]).filter(([, v]) => v.length > 1));
   const facets = Object.keys(opts), mode = Object.fromEntries(facets.map(n => [n, items.some(i => vals(i, n).length > 1) ? 'and' : 'or']));
