@@ -10,7 +10,7 @@ addEventListener('formulas', e => toast(e.detail, 9000));
 let me = null, note = takeLogin(), find = '', turn = 0, guard = () => false, last = location.hash;
 
 function top() {
-  $('#top').innerHTML = `<a class="mark" href="#/">Halcyon <b>Desk</b></a><span class="beta">Beta</span>${me?.dm ? '<nav><a href="#/setup">ตรวจระบบ</a></nav>' : ''}<div class="who">${me ? `${me.avatar ? `<img src="${href(me.avatar)}" alt="">` : ''}<span>${esc(me.name)}${me.dm ? ' <em>DM</em>' : ''}</span>${DEMO ? '' : '<button class="ghost sm" data-do="logout">ออกจากระบบ</button>'}` : '<button class="main sm" data-do="login">เข้าสู่ระบบด้วย Discord</button>'}</div><p class="betabar">Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug <a href="${LINKS.bugs}" target="_blank" rel="noopener">รายงานได้เสมอใน Discord</a></p>${DEMO ? '<p class="demo">โหมดทดลอง: ตัวละครในหน้านี้เป็นตัวสมมติ</p>' : ''}`;
+  $('#top').innerHTML = `<a class="mark" href="#/">Halcyon <b>Desk</b></a><span class="beta">Beta</span>${me?.dm ? '<nav><a href="#/rebuilds">Rebuild<span id="rq"></span></a><a href="#/setup">ตรวจระบบ</a></nav>' : ''}<div class="who">${me ? `${me.avatar ? `<img src="${href(me.avatar)}" alt="">` : ''}<span>${esc(me.name)}${me.dm ? ' <em>DM</em>' : ''}</span>${DEMO ? '' : '<button class="ghost sm" data-do="logout">ออกจากระบบ</button>'}` : '<button class="main sm" data-do="login">เข้าสู่ระบบด้วย Discord</button>'}</div><p class="betabar">Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug <a href="${LINKS.bugs}" target="_blank" rel="noopener">รายงานได้เสมอใน Discord</a></p>${DEMO ? '<p class="demo">โหมดทดลอง: ตัวละครในหน้านี้เป็นตัวสมมติ</p>' : ''}`;
 }
 const err = e => `<section class="empty"><h2>${esc(e.message)}</h2><p><button data-do="again">ลองใหม่</button> <a href="#/">ตัวละครทั้งหมด</a></p></section>`;
 
@@ -58,7 +58,7 @@ function sheetView(s) {
   ${about(s)}</div></div>`;
 }
 const head = (r, tab, url) => { const { char: c, sheet: s } = r, img = s?.img || c.img;
-  return `<p class="back"><a href="#/">◀ ตัวละครทั้งหมด</a></p><header class="hero">${img ? `<img src="${href(img)}" alt="ภาพของ ${esc(c.name)}" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(s?.name || c.name)}</h1><p>${s ? [s.cls, s.species, s.background].filter(Boolean).map(esc).join(' / ') : esc(c.cls)}</p><p class="mut">${esc(c.player)}${s ? ` / Level ${s.level ?? '–'}` : ''}${c.test ? ` / ${esc(c.name)}` : ''}</p><p class="out">${c.link ? `<a href="${href(c.link)}" target="_blank" rel="noopener">เปิด Sheet</a>` : ''}${c.threadUrl ? `<a href="${href(c.threadUrl)}" target="_blank" rel="noopener">เปิด thread</a>` : ''}</p></div></header>${s ? `<nav class="tabs" aria-label="ส่วนของตัวละคร"><a href="${url}"${tab ? '' : ' aria-current="page"'}>ภาพรวม</a><a href="${url}/rest"${tab === 'rest' ? ' aria-current="page"' : ''}>Rest</a><a href="${url}/shop"${tab === 'shop' ? ' aria-current="page"' : ''}>ร้านค้า</a><a href="${url}/level"${tab === 'level' ? ' aria-current="page"' : ''}>อัปเวล</a></nav>` : ''}`; };
+  return `<p class="back"><a href="#/">◀ ตัวละครทั้งหมด</a></p><header class="hero">${img ? `<img src="${href(img)}" alt="ภาพของ ${esc(c.name)}" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(s?.name || c.name)}</h1><p>${s ? [s.cls, s.species, s.background].filter(Boolean).map(esc).join(' / ') : esc(c.cls)}</p><p class="mut">${esc(c.player)}${s ? ` / Level ${s.level ?? '–'}` : ''}${c.test ? ` / ${esc(c.name)}` : ''}</p><p class="out">${c.link ? `<a href="${href(c.link)}" target="_blank" rel="noopener">เปิด Sheet</a>` : ''}${c.threadUrl ? `<a href="${href(c.threadUrl)}" target="_blank" rel="noopener">เปิด thread</a>` : ''}</p></div></header>${s ? `<nav class="tabs" aria-label="ส่วนของตัวละคร"><a href="${url}"${tab ? '' : ' aria-current="page"'}>ภาพรวม</a><a href="${url}/rest"${tab === 'rest' ? ' aria-current="page"' : ''}>Rest</a><a href="${url}/shop"${tab === 'shop' ? ' aria-current="page"' : ''}>ร้านค้า</a><a href="${url}/level"${tab === 'level' ? ' aria-current="page"' : ''}>อัปเวล</a><a href="${url}/rebuild"${tab === 'rebuild' ? ' aria-current="page"' : ''}>Rebuild</a></nav>` : ''}`; };
 async function char(n, id, tab, test, fresh) {
   const path = (test ? '/sheets/' : '/chars/') + id, url = `#/${test ? 't' : 'c'}/${id}`, r = await call('GET', path + (fresh ? '?fresh' : '')); if (n !== turn) return; const { char: c, sheet: s, problem } = r, why = WHY[problem];
   const title = () => { const im = $('.hero img'); if (im) im.onerror = () => im.remove(); document.title = (s?.name || c.name) + ' · Halcyon Desk'; };
@@ -69,6 +69,7 @@ async function char(n, id, tab, test, fresh) {
     if (n !== turn) return;
     if (tab === 'shop') { const w = await import('./shopview.js'), db = await v.rules(); if (n !== turn) return; guard = w.unsaved; return w.shopView($('#rest-box'), r, path, db); }
     if (tab === 'level') { const w = await import('./levelview.js'), db = await v.rules(); if (n !== turn) return; guard = w.unsaved; return w.levelView($('#rest-box'), r, path, db); }
+    if (tab === 'rebuild') { const w = await import('./rebuildview.js'), db = await v.rules(); if (n !== turn) return; return w.rebuildView($('#rest-box'), r, path, db, id, me); }
     guard = v.unsaved;
     const show = (now, diff) => { v.restView($('#rest-box'), now, path, show); if (diff) { const d = document.createElement('section'); d.className = 'link okbox'; d.innerHTML = `<h2>✓ บันทึกลง Sheet แล้ว ${diff.length} รายการ</h2><p>พิมพ์ <code>!update</code> ให้ Avrae เพื่อดึงข้อมูลใหม่</p>`; $('#rest-box').prepend(d); scrollTo(0, 0); } };
     return show(r);
@@ -80,7 +81,7 @@ async function char(n, id, tab, test, fresh) {
 }
 async function setup(n) {
   const r = await call('GET', '/setup'); if (n !== turn) return; const { MSG } = await import('./api.js');
-  const L = { notion: 'ทะเบียนตัวละคร (Notion)', key: 'บัญชีบอทของ Google', sheets: 'Google Sheets API', drive: 'Google Drive API', tally: 'Webhook ของ Tally (forum ตัวละคร)' };
+  const L = { notion: 'ทะเบียนตัวละคร (Notion)', key: 'บัญชีบอทของ Google', sheets: 'Google Sheets API', drive: 'Google Drive API', rebuild: 'คำขอ Rebuild (Notion)', tally: 'Webhook ของ Tally (forum ตัวละคร)' };
   $('#app').innerHTML = `<h1>ตรวจระบบ</h1><ul class="checks">${Object.entries(L).map(([k, t]) => `<li class="${r[k].ok ? 'ok' : 'no'}"><b>${r[k].ok ? '✓' : '✕'} ${t}</b><span>${esc(r[k].ok ? r[k].note : MSG[r[k].code] || 'ผิดพลาด ดู log ของ Worker')}</span></li>`).join('')}</ul><p><button data-do="again">ตรวจใหม่</button></p>
   <section class="link"><h2>ทดสอบเขียน</h2><p>ใช้กับไฟล์สำเนาที่ชื่อมีคำว่า TEST และแชร์ให้บัญชีบอทเป็น Editor แล้ว ระบบจะเพิ่ม DOWNTIME 1 อ่านกลับ แล้วคืนค่าเดิม</p><form id="tw"><input name="link" type="url" required placeholder="ลิงก์ Google Sheets ของไฟล์ทดสอบ" aria-label="ลิงก์ไฟล์ทดสอบ"><button class="main">ทดสอบเขียน</button></form><p id="twr" role="status"></p></section>
   <section class="link"><h2>เปิดไฟล์ทดสอบ</h2><p>ลอง Rest ร้านค้า และอัปเวลแล้วบันทึกลงไฟล์ TEST ได้จริง โดยไม่แตะตัวละครในทะเบียนและไม่โพสต์ลง Discord</p><form id="to"><input name="link" type="url" required placeholder="ลิงก์ Google Sheets ของไฟล์ทดสอบ" aria-label="ลิงก์ไฟล์ทดสอบที่จะเปิด"><button class="main">เปิด</button></form></section>`;
@@ -88,11 +89,11 @@ async function setup(n) {
   $('#tw').onsubmit = async e => { e.preventDefault(); const b = e.target.querySelector('button'), o = $('#twr'); b.disabled = true; o.textContent = 'กำลังทดสอบ…'; try { const x = await call('POST', '/test-write', { link: e.target.link.value }); o.textContent = `✓ เขียนได้: ${x.name} DOWNTIME ${x.was || 0} → ${x.next} แล้วคืนค่าเดิม`; } catch (x) { o.textContent = '✕ ' + x.message; } b.disabled = false; };
 }
 async function go(fresh) {
-  const n = ++turn, h = location.hash, at = /^#\/(c\/(\d{15,22})|t\/([\w-]{20,80}))(?:\/(rest|shop|level))?$/.exec(h); guard = () => false; document.title = 'Halcyon Desk';
+  const n = ++turn, h = location.hash, at = /^#\/(c\/(\d{15,22})|t\/([\w-]{20,80}))(?:\/(rest|shop|level|rebuild))?$/.exec(h); guard = () => false; document.title = 'Halcyon Desk';
   if (note) { toast(note); note = ''; }
   if (!me) { $('#app').innerHTML = `<section class="hello"><h1>จัดการตัวละครของคุณในที่เดียว</h1><p>เข้าสู่ระบบด้วย Discord เพื่อเปิดตัวละครจากทะเบียนของ The Halcyon Chronicles</p><button class="main" data-do="login">เข้าสู่ระบบด้วย Discord</button></section>`; return; }
   $('#app').innerHTML = '<p class="load">กำลังอ่านข้อมูล…</p>';
-  try { await (at ? char(n, at[2] || at[3], at[4], !!at[3], fresh) : h === '#/setup' && me.dm ? setup(n) : home(n)); } catch (e) { if (n !== turn) return; if (e.code === 'login') { me = null; top(); return go(); } if (!e.code) console.error(e); $('#app').innerHTML = err(e); }
+  try { await (at ? char(n, at[2] || at[3], at[4], !!at[3], fresh) : h === '#/setup' && me.dm ? setup(n) : h === '#/rebuilds' && me.dm ? (await import('./rebuildview.js')).queueView($('#app'), () => n === turn) : home(n)); } catch (e) { if (n !== turn) return; if (e.code === 'login') { me = null; top(); return go(); } if (!e.code) console.error(e); $('#app').innerHTML = err(e); }
 }
 document.addEventListener('click', async e => {
   const c = e.target.closest('[data-copy]'), d = e.target.closest('[data-do]')?.dataset.do;
@@ -105,4 +106,5 @@ addEventListener('hashchange', () => {
   last = location.hash; go(); scrollTo(0, 0);
 });
 try { me = (await call('GET', '/me')).user; } catch (e) { note = note || e.message; }
-top(); go();
+const count = async () => { if (!me?.dm || DEMO) return; try { const k = (await call('GET', '/rebuilds')).list.length, e = $('#rq'); if (e) e.textContent = k ? ` (${k})` : ''; } catch { /* ไม่ใช่ส่วนสำคัญ */ } };
+top(); go(); count(); addEventListener('hashchange', count);

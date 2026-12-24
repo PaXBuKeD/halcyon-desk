@@ -9,6 +9,8 @@ import { login, callback, verify, sign } from './auth.js';
 import { registry, forget } from './registry.js';
 import { readTabs, readGrey, fileInfo, writeCells, syncFormulas, checkChanges, readCell, keyOf, maker, isOpen } from './google.js';
 import { post, hasHook, hookInfo, linkCard } from './discord.js';
+import * as RB from './rebuild.js';
+import { rebuildText } from '../js/rebuildtext.js';
 import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
 import { levelText } from '../js/leveltext.js';
 import { parseSheet, sheetId, SPELLS, spellSlots, BAGS } from '../js/sheet21.js';
@@ -113,6 +115,50 @@ async function character(env, user, thread, fresh) {
   return { ...out, ...await open(env, row.sheet) };
 }
 
+// ---- Rebuild (R03): ผู้เล่นส่งคำขอ → DM ตรวจ → เขียนลง Sheet เดิม / Sheet ไม่เปลี่ยนจนกว่า DM กดผ่าน
+const REMAKE = new Set(['C6', 'T7', 'AJ11', 'D16', 'D21', 'D26', 'D31', 'D36', 'D41'].map(c => 'v2.1!' + c));
+/** t = { thread, uid, name, player, sheet, can } ของตัวละครหรือไฟล์ TEST */
+async function rebuildTarget(env, user, kind, id) {
+  if (kind === 'sheets') { const f = await testFile(env, user, id); return { key: id, thread: '', uid: user.uid, name: f.name, player: 'ไฟล์ทดสอบ', sheet: id, can: true, url: `${env.SITE_URL}#/t/${id}/rebuild` }; }
+  const rows = await registry(env, true), r = rows.find(x => x.thread === id) || bad('no_char', 404), c = pub(r, user, rows); if (c.clash) bad('clash', 403);
+  return { key: id, thread: id, uid: r.uid, name: r.name, player: r.player, sheet: r.sheet, can: c.can, url: `${env.SITE_URL}#/c/${id}/rebuild` };
+}
+async function rebuildInfo(env, user, kind, id) {
+  const t = await rebuildTarget(env, user, kind, id), list = await RB.history(env, t.key), last = list.find(r => r.status !== 'ยกเลิก'), show = last && ['รอตรวจ', 'ส่งกลับ'].includes(last.status) && t.can;
+  return { req: last ? { ...last, uid: undefined, thread: undefined } : null, data: show ? await RB.data(env, last.id) : null, used: RB.used(list), can: t.can };
+}
+async function rebuildAct(env, user, kind, id, b) {
+  const t = await rebuildTarget(env, user, kind, id); if (!t.can) bad('forbidden', 403); if (kind === 'chars' && env.LIVE !== 'on' && !(env.LIVE === 'dm' && user.dm)) bad('beta_lock', 403);
+  if (!t.sheet) bad('sheet_gone', 404);
+  const list = await RB.history(env, t.key), wait = list.find(r => r.status === 'รอตรวจ');
+  if (b.act === 'send') {
+    if (wait) bad('rebuild_wait', 409); if (RB.used(list) && !b.waive) bad('rebuild_used', 409); if (RB.used(list) && !String(b.why || '').trim()) bad('rebuild_why', 409);
+    const s = parseSheet(await readTabs(env, t.sheet)) || bad('not_21', 409); if (!(await fileInfo(env, t.sheet)).editor) bad('not_editor', 409);
+    if (!b.data?.st || !Array.isArray(b.data.st.levels) || b.data.st.levels.length !== s.level) bad('rebuild_level', 409);
+    await RB.create(env, { ...t, thread: t.key, name: s.name || t.name, from: s.cls, to: b.to, why: String(b.why || '').trim(), waive: !!b.waive && !!RB.used(list) }, { st: b.data.st, keep: b.data.keep || {} });
+    return { ...await rebuildInfo(env, user, kind, id), ...await tell(env, t.thread, rebuildText({ kind: 'send', name: s.name, url: t.url }, plain)) };
+  }
+  if (!wait || (b.id && b.id !== wait.id)) bad('rebuild_gone', 409);
+  if (b.act === 'cancel') { await RB.decide(env, wait.id, 'ยกเลิก', user.name); return rebuildInfo(env, user, kind, id); }
+  if (!user.dm) bad('forbidden', 403);
+  if (b.act === 'return') {
+    const msg = String(b.msg || '').trim() || bad('rebuild_msg'); await RB.decide(env, wait.id, 'ส่งกลับ', user.name, msg);
+    return { ...await rebuildInfo(env, user, kind, id), ...await tell(env, t.thread, rebuildText({ kind: 'return', name: wait.name, url: t.url }, plain)) };
+  }
+  if (b.act !== 'approve') bad('bad_kind');
+  checkChanges(b.changes); if (!b.changes.every(c => REST.has(c.cell) || LEVEL.has(c.cell) || REMAKE.has(c.cell))) bad('bad_cells');
+  const f = await syncFormulas(env, t.sheet), s = parseSheet(await readTabs(env, t.sheet)) || bad('not_21', 409), cls = b.changes.find(c => c.cell === 'v2.1!T5')?.to ?? s.cls;
+  if (b.stamp !== stamp(s) || b.from !== s.cls) bad('changed', 409); if (levelOf(cls) !== s.level) bad('rebuild_level', 409);
+  await writeCells(env, t.sheet, b.changes);
+  let marked = true; try { await RB.decide(env, wait.id, 'ผ่าน', user.name, String(b.msg || '')); } catch { try { await RB.decide(env, wait.id, 'ผ่าน', user.name, String(b.msg || '')); } catch { marked = false; } }
+  const now = await reopen(env, t.sheet), rows = (Array.isArray(b.rows) ? b.rows : []).filter(Array.isArray); if (now.sheet?.hp && now.sheet.hp !== s.hp) rows.push(['HP สูงสุด', String(s.hp ?? '–'), String(now.sheet.hp)]);
+  return { marked, ...(f?.n ? { formulas: f } : {}), ...await tell(env, t.thread, rebuildText({ name: now.sheet?.name || s.name, rows, gone: b.gone, dm: user.name }, plain)), ...now };
+}
+async function rebuildQueue(env, user) {
+  if (!user.dm) bad('forbidden', 403); const [list, rows] = await Promise.all([RB.pending(env), registry(env)]);
+  return { list: list.map(r => ({ ...r, uid: undefined, test: !rows.some(x => x.thread === r.thread) })) };
+}
+
 /** ใส่ลิงก์เว็บบนการ์ดของตัวละคร GSheet 2.1 ที่ยังไม่มี (การ์ดที่ผู้เล่นอัปเดตเองข้อความจะถูกเขียนใหม่ จึงตรวจซ้ำตามเวลาใน wrangler.toml) */
 async function linkCards(env, { thread, dry } = {}) {
   const rows = (await registry(env, true)).filter(r => r.type === 'GSheet 2.1' && r.thread && r.sheet && (!thread || r.thread === thread)), list = [];
@@ -149,6 +195,7 @@ async function setup(env) {
     key: await one(async () => keyOf(env).client_email),
     sheets: await one(async () => (parseSheet(await readTabs(env, TEMPLATE)) ? 'อ่าน Sheet ต้นฉบับได้' : bad('not_21'))),
     tally: await one(() => hookInfo(env)),
+    rebuild: await one(async () => `รอตรวจ ${(await RB.pending(env)).length} คำขอ`),
     drive: await one(async () => (await fileInfo(env, TEMPLATE)).name),
   };
 }
@@ -174,11 +221,14 @@ async function route(req, env, u, user) {
   if (req.method === 'GET' && p[0] === 'chars' && !p[1]) { const rows = await registry(env); return { list: rows.filter(r => r.thread).map(r => pub(r, user, rows)) }; }
   if (req.method === 'GET' && p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && !p[2]) return character(env, user, p[1], u.searchParams.has('fresh'));
   if (req.method === 'GET' && p[0] === 'setup') return user.dm ? setup(env) : bad('forbidden', 403);
-  const file = /^[\w-]{20,80}$/.test(p[1] || '');
+  const file = /^[\w-]{20,80}$/.test(p[1] || ''), one = p[2] === 'rebuild' && !p[3] && ((p[0] === 'chars' && /^\d{15,22}$/.test(p[1])) || (p[0] === 'sheets' && file));
+  if (req.method === 'GET' && p[0] === 'rebuilds') return rebuildQueue(env, user);
+  if (req.method === 'GET' && one) return rebuildInfo(env, user, p[0], p[1]);
   if (req.method === 'GET' && p[0] === 'sheets' && file && !p[2]) return testSheet(env, user, p[1]);
   if (req.method === 'POST') {
     const t = await req.text(); let b = {}; if (t.length > 1e6) bad('too_big', 413);
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
+    if (one) return rebuildAct(env, user, p[0], p[1], b);
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
     if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return b.kind === 'fill' ? fill(env, p[1], b) : save(env, p[1], b, ''); }
