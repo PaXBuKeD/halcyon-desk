@@ -5,23 +5,27 @@ export const MSG = {
   login: 'เข้าสู่ระบบก่อน', forbidden: 'ส่วนนี้ใช้ได้เฉพาะ DM', no_char: 'ไม่พบตัวละครนี้ในทะเบียน ถ้าเพิ่งเปิด thread ให้แจ้ง DM', notion: 'อ่านทะเบียนตัวละครไม่ได้ (NOTION_TOKEN หรือการเชื่อมกับฐานข้อมูล)',
   google_key: 'กุญแจของบัญชีบอทใช้ไม่ได้ (GOOGLE_KEY)', google_api: 'ยังไม่ได้เปิด Google Sheets API หรือ Google Drive API', google_busy: 'มีคนใช้พร้อมกันเยอะ รอ 1 นาทีแล้วลองใหม่', google: 'Google ตอบกลับผิดปกติ ลองใหม่อีกครั้ง',
   sheet_private: 'บัญชีบอทเปิด Sheet นี้ไม่ได้', sheet_gone: 'ไม่พบไฟล์ Sheet', not_21: 'ไฟล์นี้ไม่ใช่ GSheet 2.1 ของแคมเปญ', bad_link: 'ลิงก์ Google Sheets ไม่ถูกต้อง',
-  not_test: 'ชื่อไฟล์ต้องมีคำว่า TEST กันเขียนโดนชีทจริง', not_editor: 'ยังไม่ได้แชร์ไฟล์ให้บัญชีบอทเป็น Editor', formula: 'ช่อง DOWNTIME มีสูตรอยู่ จึงไม่เขียนทับ', changed: 'มีคนแก้ Sheet ระหว่างทดสอบ ลองใหม่', test_failed: 'เขียนแล้วอ่านกลับไม่ตรง ตรวจช่อง DOWNTIME ของไฟล์ทดสอบ',
+  beta_lock: 'ช่วง Beta ยังไม่เปิดให้แก้ Sheet ของตัวละครจริง', clash: 'Sheet นี้ผูกกับผู้เล่นมากกว่า 1 คนในทะเบียน ให้ DM แก้ทะเบียนก่อน', bad_cells: 'มีช่องที่เว็บเขียนไม่ได้ ยังไม่ได้บันทึกอะไร', no_change: 'ยังไม่ได้เปลี่ยนอะไร',
+  not_test: 'ชื่อไฟล์ต้องมีคำว่า TEST กันเขียนโดนชีทจริง', not_editor: 'ยังไม่ได้แชร์ไฟล์ให้บัญชีบอทเป็น Editor', formula: 'ช่องที่จะเขียนมีสูตรอยู่ จึงไม่เขียนทับ ยังไม่ได้บันทึกอะไร', changed: 'Sheet ถูกแก้หลังจากเปิดหน้านี้ ยังไม่ได้บันทึกอะไร โหลดใหม่แล้วเลือกอีกครั้ง', test_failed: 'เขียนแล้วอ่านกลับไม่ตรง ตรวจช่อง DOWNTIME ของไฟล์ทดสอบ',
 };
-export class ApiError extends Error { constructor(code) { super(MSG[code] || 'เชื่อมต่อระบบไม่ได้ ลองใหม่อีกครั้ง'); this.code = code; } }
-async function demoCall(path) {
-  const [{ DEMO: D, TABS }, { parseSheet }] = await Promise.all([import('./sample.js'), import('./sheet21.js')]), t = path.split(/[/?]/)[2];
+export class ApiError extends Error { constructor(code, cells) { super(MSG[code] || 'เชื่อมต่อระบบไม่ได้ ลองใหม่อีกครั้ง'); this.code = code; this.cells = cells; } }
+let mem = null; // โหมดทดลอง: แก้ได้ แต่หายเมื่อโหลดหน้าใหม่
+async function demoCall(path, body) {
+  const [{ DEMO: D, TABS, setCell, GREY_DEMO }, { parseSheet }] = await Promise.all([import('./sample.js'), import('./sheet21.js')]), t = path.split(/[/?]/)[2];
   if (path === '/me') return { user: { name: 'ผู้เล่น A', avatar: '', dm: false } };
   if (path === '/chars') return D;
   const char = D.list.find(c => c.thread === t); if (!char) throw new ApiError('no_char');
   if (char.type !== 'GSheet 2.1') return { char, bot: 'tally@example.iam.gserviceaccount.com', sheet: null, editor: false, problem: 'not_21' };
-  const sheet = parseSheet(TABS()); if (t !== D.list[0].thread) Object.assign(sheet, { name: char.name, cls: char.cls });
-  return { char, bot: 'tally@example.iam.gserviceaccount.com', sheet, editor: t === D.list[0].thread, problem: '' };
+  mem = mem || { tabs: TABS(), grey: new Set(GREY_DEMO) };
+  if (body) for (const c of body.changes) { setCell(mem.tabs, c.cell, c.to); if (c.fill) mem.grey[c.fill === 'grey' ? 'add' : 'delete'](c.cell); }
+  const sheet = parseSheet(mem.tabs, mem.grey); if (t !== D.list[0].thread) Object.assign(sheet, { name: char.name, cls: char.cls });
+  return { char, bot: 'tally@example.iam.gserviceaccount.com', live: true, sheet, editor: t === D.list[0].thread, problem: '' };
 }
 export async function call(method, path, body) {
-  if (DEMO) return demoCall(path);
+  if (DEMO) return demoCall(path, body);
   const h = {}, t = ls.get('hd_token'); if (t) h.Authorization = 'Bearer ' + t; if (body) h['Content-Type'] = 'application/json';
   let r, j; try { r = await fetch(API_URL + path, { method, headers: h, body: body && JSON.stringify(body) }); j = await r.json(); } catch { throw new ApiError('network'); }
-  if (!r.ok) { if (j.error === 'login') ls.del('hd_token'); throw new ApiError(j.error); }
+  if (!r.ok) { if (j.error === 'login') ls.del('hd_token'); throw new ApiError(j.error, j.cells); }
   return j;
 }
 export function login() {

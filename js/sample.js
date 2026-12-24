@@ -8,12 +8,15 @@ const M = { AR59: '▽ web: feats / invocations / fighting styles (AR60:AR62)', 
 ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'].forEach((n, i) => { const p = { Insight: 1, Medicine: 1, Religion: 1, Persuasion: 1 }[n] ? '1' : '0'; M['J' + (25 + i)] = n; M['H' + (25 + i)] = p; M['I' + (25 + i)] = [0, 4, -1, 2, 1, -1, 7, 1, -1, 7, -1, 4, 1, 4, 2, 0, 0, 4][i]; });
 const put = (list, col, row, on) => list.forEach((n, i) => { M[col[1] + (row + i)] = n; M[col[0] + (row + i)] = on; });
 put(['Guidance', 'Sacred Flame', 'Spare the Dying'], ['M', 'N'], 96, 'c'); put(['Light'], ['W', 'X'], 96, 'c');
-put(['Bless', 'Cure Wounds', 'Healing Word', 'Shield of Faith', 'Guiding Bolt'], ['C', 'D'], 100, 1); put(['Detect Magic', 'Sanctuary'], ['M', 'N'], 100, 0);
-put(['Aid', 'Lesser Restoration', 'Spiritual Weapon'], ['M', 'N'], 106, 1); put(['Hold Person'], ['W', 'X'], 106, 0);
-put(['Mass Healing Word', 'Revivify', 'Spirit Guardians'], ['C', 'D'], 112, 1); put(['Dispel Magic'], ['M', 'N'], 112, 0);
+put(['Bless', 'Cure Wounds', 'Healing Word', 'Shield of Faith', 'Guiding Bolt'], ['C', 'D'], 100, 1); put(['Sanctuary', 'Detect Magic'], ['M', 'N'], 100, 1);
+put(['Aid', 'Lesser Restoration', 'Spiritual Weapon'], ['M', 'N'], 106, 1); put(['Hold Person'], ['W', 'X'], 106, 1);
+put(['Mass Healing Word', 'Revivify', 'Spirit Guardians'], ['C', 'D'], 112, 1); put(['Dispel Magic'], ['M', 'N'], 112, 1);
 const I = { D3: 8, D6: 14, D12: 465 };
 [['Chain Mail', 1, 75, 55], ['Shield', 1, 10, 6], ['Mace', 1, 5, 4], ['Holy Symbol', 1, 5, 1], ['Potion of Healing', 2, 50, 0.5], ['Rope', 1, 1, 5], ['Ration', 6, '5 sp', 2]].forEach(([n, q, c, w], i) => { const r = 3 + i; Object.assign(I, { ['J' + r]: n, ['I' + r]: q, ['R' + r]: c, ['U' + r]: w }); });
 export const grid = o => { const rows = []; for (const [a, v] of Object.entries(o)) { const [, c, r] = /^([A-Z]+)(\d+)$/.exec(a); (rows[r - 1] = rows[r - 1] || [])[colNum(c) - 1] = v; } return Array.from(rows, r => Array.from(r || [], v => v ?? '')); };
+/** Domain Spells ของ Life Domain เตรียมไว้ตลอด */
+export const GREY_DEMO = ['v2.1!D100', 'v2.1!D101', 'v2.1!N106', 'v2.1!N107', 'v2.1!D112', 'v2.1!D113'];
+export const setCell = (tabs, a1, v) => { const [, tab, c, r] = /^(.+)!([A-Z]+)(\d+)$/.exec(a1); (tabs[tab][r - 1] = tabs[tab][r - 1] || [])[colNum(c) - 1] = v; };
 export const CELLS = { 'v2.1': M, Additional: {}, Inventory: I };
 export const TABS = () => Object.fromEntries(Object.entries(CELLS).map(([k, o]) => [k, grid(o)]));
 const row = (thread, name, cls, x = {}) => ({ thread, name, player: '@player_a', cls, type: 'GSheet 2.1', status: 'Active', link: 'https://docs.google.com/', threadUrl: 'https://discord.com/', img: '', mine: true, clash: false, can: true, ...x });

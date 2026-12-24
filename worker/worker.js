@@ -2,13 +2,13 @@
  * Halcyon Desk — ระบบหลังบ้าน (Cloudflare Worker) วิธีติดตั้งอยู่ใน README.md
  * Secret : DISCORD_CLIENT_SECRET, SESSION_SECRET, NOTION_TOKEN, GOOGLE_KEY
  * ตัวแปร : SITE_URL, GUILD_ID, DISCORD_CLIENT_ID, DM_ROLE_ID, REGISTRY_DB (อยู่ใน wrangler.toml)
- * ขั้นที่ 1: อ่านอย่างเดียว ที่เขียนได้มีแค่ปุ่มทดสอบของ DM ซึ่งใช้ได้เฉพาะไฟล์ที่ชื่อมีคำว่า TEST
+ * LIVE = "on" เท่านั้นที่เขียน Sheet ของตัวละครในทะเบียนได้ ค่าอื่น = DM ลองได้เฉพาะไฟล์ที่ชื่อมีคำว่า TEST
  */
 import { Err, bad } from './err.js';
 import { login, callback, verify, sign } from './auth.js';
 import { registry, forget } from './registry.js';
-import { readTabs, fileInfo, writeCells, readCell, keyOf } from './google.js';
-import { parseSheet, sheetId } from '../js/sheet21.js';
+import { readTabs, readGrey, fileInfo, writeCells, checkChanges, readCell, keyOf } from './google.js';
+import { parseSheet, sheetId, SPELLS, spellSlots } from '../js/sheet21.js';
 
 /** ส่งออกไปหน้าเว็บโดยไม่มี Discord ID */
 const pub = (r, user, rows) => {
@@ -17,17 +17,50 @@ const pub = (r, user, rows) => {
   return { thread: r.thread, name: r.name, player: r.player, cls: r.cls, type: r.type, status: r.status, link: r.sheet ? r.link : '', threadUrl: r.threadUrl, img: /^https:/.test(r.img) ? r.img : '', mine, clash, can: (mine || !!user.dm) && !clash };
 };
 
-async function character(env, user, thread, fresh) {
-  const rows = await registry(env, fresh), row = rows.find(r => r.thread === thread);
-  if (!row) bad('no_char', 404);
-  const char = pub(row, user, rows), out = { char, bot: keyOf(env).client_email, sheet: null, editor: false, problem: '' };
-  if (row.type === 'D&D Beyond') return { ...out, problem: 'beyond' };
-  if (!row.sheet) return { ...out, problem: 'no_link' };
-  try { out.sheet = parseSheet(await readTabs(env, row.sheet)); if (!out.sheet) out.problem = 'not_21'; else out.editor = (await fileInfo(env, row.sheet)).editor; } catch (e) {
+/** อ่าน Sheet 1 ไฟล์ → { sheet, editor, problem } */
+async function open(env, id) {
+  const out = { sheet: null, editor: false, problem: '' };
+  try {
+    const [tabs, grey] = await Promise.all([readTabs(env, id), readGrey(env, id)]);
+    out.sheet = parseSheet(tabs, grey); if (!out.sheet) out.problem = 'not_21'; else out.editor = (await fileInfo(env, id)).editor;
+  } catch (e) {
     if (!(e instanceof Err) || !['sheet_private', 'sheet_gone', 'not_21'].includes(e.code)) throw e;
     if (!out.sheet) out.problem = e.code; // อ่านได้แต่ดูสิทธิ์ไม่ได้ = ยังไม่ได้แชร์ให้บอท
   }
   return out;
+}
+const isTest = name => /\bTEST\b/.test(name);
+/** ไฟล์ทดสอบของ DM ไม่ต้องอยู่ในทะเบียน */
+async function testFile(env, user, id) { if (!user.dm) bad('forbidden', 403); const f = await fileInfo(env, id); if (!isTest(f.name)) bad('not_test', 409); return f; }
+async function testSheet(env, user, id) {
+  const f = await testFile(env, user, id), link = `https://docs.google.com/spreadsheets/d/${id}/edit`;
+  return { char: { thread: '', test: id, name: f.name, player: 'ไฟล์ทดสอบ', cls: '', type: 'GSheet 2.1', status: '', link, threadUrl: '', img: '', mine: true, clash: false, can: true }, bot: keyOf(env).client_email, live: true, ...await open(env, id) };
+}
+
+// ช่องที่การ Rest แตะได้: ช่องเตรียมและชื่อ Spell, รายการ Feature, Weapon Mastery
+const REST = new Set([...Object.keys(SPELLS).flatMap(lv => spellSlots(lv).flatMap(s => [`${s.tab}!${s.box}`, `${s.tab}!${s.cell}`])), ...['C', 'P', 'AC'].flatMap(c => Array.from({ length: 26 }, (_, i) => `v2.1!${c}${59 + i}`)), ...[37, 38, 39, 40, 41, 42].map(r => 'v2.1!R' + r)]);
+async function save(env, id, body) {
+  if (body.kind !== 'rest') bad('bad_kind');
+  checkChanges(body.changes); if (!body.changes.length) bad('no_change'); if (!body.changes.every(c => REST.has(c.cell))) bad('bad_cells');
+  if (!parseSheet(await readTabs(env, id))) bad('not_21', 409);
+  await writeCells(env, id, body.changes);
+  return open(env, id);
+}
+async function saveChar(env, user, thread, body) {
+  const rows = await registry(env, true), row = rows.find(r => r.thread === thread) || bad('no_char', 404), char = pub(row, user, rows);
+  if (!char.can) bad(char.clash ? 'clash' : 'forbidden', 403);
+  if (env.LIVE !== 'on') bad('beta_lock', 403);
+  if (!row.sheet) bad('sheet_gone', 404);
+  return save(env, row.sheet, body);
+}
+
+async function character(env, user, thread, fresh) {
+  const rows = await registry(env, fresh), row = rows.find(r => r.thread === thread);
+  if (!row) bad('no_char', 404);
+  const char = pub(row, user, rows), out = { char, bot: keyOf(env).client_email, live: env.LIVE === 'on', sheet: null, editor: false, problem: '' };
+  if (row.type === 'D&D Beyond') return { ...out, problem: 'beyond' };
+  if (!row.sheet) return { ...out, problem: 'no_link' };
+  return { ...out, ...await open(env, row.sheet) };
 }
 
 /** DM ตรวจว่าต่อครบทุกระบบ */
@@ -45,7 +78,7 @@ async function setup(env) {
 async function testWrite(env, user, link) {
   if (!user.dm) bad('forbidden', 403);
   const id = sheetId(link) || bad('bad_link'), f = await fileInfo(env, id);
-  if (!/\bTEST\b/.test(f.name)) bad('not_test', 409);
+  if (!isTest(f.name)) bad('not_test', 409);
   if (!f.editor) bad('not_editor', 409);
   if (!parseSheet(await readTabs(env, id))) bad('not_21', 409);
   const cell = 'v2.1!AE7', was = await readCell(env, id, cell), next = (Number(was) || 0) + 1;
@@ -63,10 +96,14 @@ async function route(req, env, u, user) {
   if (req.method === 'GET' && p[0] === 'chars' && !p[1]) { const rows = await registry(env); return { list: rows.filter(r => r.thread).map(r => pub(r, user, rows)) }; }
   if (req.method === 'GET' && p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && !p[2]) return character(env, user, p[1], u.searchParams.has('fresh'));
   if (req.method === 'GET' && p[0] === 'setup') return user.dm ? setup(env) : bad('forbidden', 403);
-  if (req.method === 'POST' && p[0] === 'test-write') {
-    const t = await req.text(); let b = {}; if (t.length > 2000) bad('too_big', 413);
+  const file = /^[\w-]{20,80}$/.test(p[1] || '');
+  if (req.method === 'GET' && p[0] === 'sheets' && file && !p[2]) return testSheet(env, user, p[1]);
+  if (req.method === 'POST') {
+    const t = await req.text(); let b = {}; if (t.length > 1e6) bad('too_big', 413);
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
-    return testWrite(env, user, b.link);
+    if (p[0] === 'test-write') return testWrite(env, user, b.link);
+    if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
+    if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return save(env, p[1], b); }
   }
   return bad('not_found', 404);
 }

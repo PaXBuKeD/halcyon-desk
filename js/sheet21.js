@@ -22,24 +22,38 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 export const is21 = main => txt(at(main, SIGN.cell)).startsWith(SIGN.starts);
 
+/** ช่องเตรียม + ชื่อ Spell ทุกคู่ของ Level นั้น หน้าแรกก่อน แล้วแท็บ Additional */
+export const spellSlots = lv => { const [a, b, cols] = SPELLS[lv]; return [['v2.1', 0], ['Additional', EXTRA]].flatMap(([tab, off]) => cols.flatMap(([bub, name]) => range(a - off, b - off).map(r => ({ tab, box: bub + r, cell: name + r })))); };
+/** ช่วงที่อ่านสีพื้น: Spell ที่ได้จาก Feature และเตรียมไว้ตลอดมีพื้นเทา #d9d9d9 (Character Builder ลงสีให้) */
+export const COLOR_RANGES = ['v2.1!C96:AH143', 'Additional!C17:AH64'];
+const letter = n => { let t = ''; while (n > 0) { n--; t = String.fromCharCode(65 + n % 26) + t; n = Math.floor(n / 26); } return t; };
+/** ผลจาก spreadsheets.get → Set ของช่องพื้นเทา เช่น 'v2.1!D100' */
+export function greyCells(sheets) {
+  const out = new Set();
+  for (const s of sheets || []) for (const d of s.data || []) (d.rowData || []).forEach((row, i) => (row.values || []).forEach((v, j) => {
+    const c = v.userEnteredFormat?.backgroundColor; if (!c) return; const q = [c.red || 0, c.green || 0, c.blue || 0];
+    if (q.every(x => x > 0.83 && x < 0.87) && Math.max(...q) - Math.min(...q) < 0.01) out.add(`${s.properties.title}!${letter((d.startColumn || 0) + j + 1)}${(d.startRow || 0) + i + 1}`);
+  }));
+  return out;
+}
+
 /** tabs = { 'v2.1': แถว, Additional: แถว, Inventory: แถว } → ข้อมูลตัวละคร (null = ไม่ใช่ 2.1) */
-export function parseSheet(tabs) {
+export function parseSheet(tabs, grey = new Set()) {
   const m = tabs['v2.1'] || [], x = tabs.Additional || [], inv = tabs.Inventory || [];
   if (!is21(m)) return null;
   const T = a => txt(at(m, a)), N = a => num(at(m, a)), list = (c, a, b) => range(a, b).map(r => T(c + r)).filter(Boolean);
 
   const spells = [];
-  for (const [lv, [a, b, cols]] of Object.entries(SPELLS)) {
-    for (const [tab, rows, off] of [['v2.1', m, 0], ['Additional', x, EXTRA]]) for (const [bub, name] of cols) for (const r of range(a - off, b - off)) {
-      const n = txt(at(rows, name + r)); if (!n) continue;
-      spells.push({ lv: +lv, name: n, on: +lv === 0 || !['', '0', 'false'].includes(txt(at(rows, bub + r)).toLowerCase()), tab, cell: name + r, box: bub + r });
-    }
+  for (const lv of Object.keys(SPELLS)) for (const p of spellSlots(lv)) {
+    const rows = p.tab === 'Additional' ? x : m, n = txt(at(rows, p.cell)); if (!n) continue;
+    spells.push({ lv: +lv, name: n, on: +lv === 0 || !['', '0', 'false'].includes(txt(at(rows, p.box)).toLowerCase()), raw: at(rows, p.box), always: grey.has(`${p.tab}!${p.cell}`), ...p });
   }
-  const groups = [];
-  for (const c of ['C', 'P', 'AC']) for (const f of list(c, 59, 84)) {
+  const groups = [], lines = [];
+  for (const c of ['C', 'P', 'AC']) for (const r of range(59, 84)) {
+    const f = T(c + r); if (!f) continue;
     // หัวหมวดที่ Character Builder เขียนเป็นตัวพิมพ์ใหญ่ทั้งบรรทัด
     if (/[A-Z]{3}/.test(f) && f === f.toUpperCase()) groups.push({ head: f, items: [] });
-    else { if (!groups.length) groups.push({ head: '', items: [] }); groups[groups.length - 1].items.push(f); }
+    else { if (!groups.length) groups.push({ head: '', items: [] }); groups[groups.length - 1].items.push(f); lines.push({ cell: c + r, text: f, head: groups[groups.length - 1].head }); }
   }
   const items = [];
   for (const [q, n, c, w] of BAGS) for (const r of range(3, 76)) {
@@ -53,10 +67,10 @@ export function parseSheet(tabs) {
     abilities: ABIL.map(([k, s, mod], i) => ({ k, score: N('C' + s), mod: N('C' + mod), save: N('I' + (17 + i)), prof: T('H' + (17 + i)) === '1' })),
     skills: range(25, 42).map(r => ({ name: T('J' + r), v: N('I' + r), prof: T('H' + r).toLowerCase() })).filter(s => s.name),
     attacks: range(32, 36).map(r => ({ name: T('R' + r), hit: T('Y' + r), dmg: T('AC' + r) })).filter(a => a.name),
-    mastery: list('R', 37, 42), gear: list('AC', 45, 56), langs: list('R', 45, 56),
+    mastery: list('R', 37, 42), masteryCells: range(37, 42).map(r => ({ cell: 'R' + r, text: T('R' + r) })), gear: list('AC', 45, 56), langs: list('R', 45, 56),
     casting: T('C91') ? { cls: T('C91'), ability: T('U91'), dc: N('AB91'), atk: T('AI91') } : null,
     slots: Object.entries(SLOT).map(([lv, c]) => ({ lv: +lv, n: N(c) || 0 })).filter(s => s.n),
-    spells, features: groups, items, money: Object.fromEntries(Object.entries(MONEY).map(([k, c]) => [k, num(at(inv, c)) || 0])),
+    spells, features: groups, lines, items, money: Object.fromEntries(Object.entries(MONEY).map(([k, c]) => [k, num(at(inv, c)) || 0])),
   };
 }
 
