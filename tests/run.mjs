@@ -183,4 +183,8 @@ await t('Rebuild: ส่งคำขอ ส่งกลับ ผ่าน เ�
   r = await req(url, { as: 'u1' }); assert(r.used); assert.equal((await go({ act: 'send', data: { st } })).error, 'rebuild_used'); assert.equal((await go({ act: 'send', data: { st }, waive: true })).error, 'rebuild_why'); r = await go({ act: 'send', data: { st }, waive: true, why: 'กฎเปลี่ยน' }); assert.equal(r.req.waive, true); r = await go({ act: 'cancel', id: r.req.id }); assert.equal(r.req.status, 'ผ่าน');
   rbDown = true; assert.equal((await go({ act: 'send', data: { st } })).error, 'rebuild_db'); rbDown = false; m.T5 = cls0; m.T7 = now.species;
 });
+await t('รายชื่อตัวละครให้เว็บ Bastion: เฉพาะของเจ้าของที่ยังเล่นอยู่', async () => {
+  const { charsOf } = await import('../worker/registry.js'), r = (x = {}) => ({ name: 'A', uid: '1', thread: '9', status: 'Active', cls: 'Sorcerer 4 Cleric 3', ...x });
+  assert.deepEqual(charsOf([r(), r({ uid: '2' }), r({ uid: '' }), r({ status: 'Retired' }), r({ thread: '' }), r({ name: 'B', cls: 'Rogue', thread: '8' })], '1'), [{ id: '9', name: 'A', cls: 'Sorcerer 4 Cleric 3', level: 7 }, { id: '8', name: 'B', cls: 'Rogue', level: 0 }]); assert.deepEqual(charsOf([r({ uid: '' })], ''), []);
+});
 console.log(`ผ่านครบ ${n} ข้อ`);

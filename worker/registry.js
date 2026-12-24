@@ -25,3 +25,6 @@ export async function registry(env, fresh) {
   return rows;
 }
 export const forget = () => { cache = null; };
+/** ตัวละครที่ยังเล่นอยู่ของ Discord ID นี้ (ให้เว็บ Bastion) / level 0 = ทะเบียนไม่ได้บอก */
+export const charsOf = (rows, uid) => rows.filter(r => uid && r.uid === uid && r.thread && r.name && (!r.status || /^active$/i.test(r.status)))
+  .map(r => ({ id: r.thread, name: r.name, cls: r.cls, level: Math.min(20, (r.cls.match(/\d+/g) || []).reduce((n, x) => n + +x, 0)) }));

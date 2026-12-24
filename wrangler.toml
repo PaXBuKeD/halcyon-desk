@@ -1,6 +1,6 @@
 # ตั้งค่า Cloudflare Worker (ไม่มีรหัสลับในไฟล์นี้ รหัสลับใส่ที่หน้า Worker → Settings → Variables and Secrets)
 name = "halcyon-desk"
-main = "worker/worker.js"
+main = "worker/main.js" # เว็บอยู่ใน worker.js / main.js เพิ่มช่องให้ Worker ของ Halcyon Bastion ถามรายชื่อตัวละคร
 compatibility_date = "2026-10-01"
 workers_dev = true
 keep_vars = true
