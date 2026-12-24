@@ -126,4 +126,8 @@ t('Pact Magic: Level 11 ได้ 3 slot Level 17 ได้ 4 slot', () => asser
 t('Spell ที่มีแต่ในข้อความของ Feature: Skald, Occultist, Adventurer Talent', () => {
   const got = st => R.derive(db, st).grants.flatMap(g => g.fixed || []); assert(got(hero('Bard', 3, {}, x => { x.levels[2].subclass = 'Skald'; })).includes('Vicious Mockery')); const o = R.derive(db, hero('Wizard', 14, {}, x => { x.levels[2].subclass = 'Occultist'; })).grants.find(g => g.fixed?.includes('Scrying')); assert(o && !o.toBook);
 });
+t('ช่องบวก Ability ข้างค่าหลัก (คอลัมน์ D) ถูกนับ และตอนได้ ASI เขียนเฉพาะช่องหลัก', () => {
+  const S = makeSim(db, 1), T = S.fresh(hero('Artificer', 7, { int: 15 })); setCell(T.tabs, 'v2.1!D31', 3); const s = S.read(T), a = stateOf(db, s); assert.equal(a.d.ab.int.total, 18);
+  const st = addLevel(a.st, 'Artificer'); asksOf(db, s, a.st, a.d, st); st.levels[7].asi = { mode: 'asi', ab: { int: 2 } }; const p = levelPlan(db, s, a.st, a.d, st); assert.deepEqual(p.changes.filter(c => /C31|D31/.test(c.cell)).map(c => [c.cell, c.from, c.to]), [['v2.1!C31', 15, 17]]); assert(p.diff.some(d => d.add === 'INT 18 → 20'));
+});
 console.log(`ผ่านครบ ${n} ข้อ`);

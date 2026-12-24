@@ -84,7 +84,8 @@ export function parseSheet(tabs, grey = new Set()) {
     prof: { armor: T('I49').replace(/^Autofills.*/, ''), weapon: T('I50').replace(/^Autofills.*/, ''), vehicle: T('I51'), tool: T('I52'), other: T('I53'), speeds: T('I54').replace(/^-$/, '') },
     defense: { resist: xs('T'), immune: xs('AB'), vuln: xs('AI') },
     pb: N('H14'), ac: N('R12'), init: T('V12'), speed: T('Z12'), hp: N('U16'), passive: N('C45'),
-    abilities: ABIL.map(([k, s, mod], i) => ({ k, score: N('C' + s), base: N('C' + (s + 1)), cell: 'C' + (s + 1), mod: N('C' + mod), save: N('I' + (17 + i)), prof: T('H' + (17 + i)) === '1' })),
+    // base = ช่องใหญ่ที่กรอกค่า / bonus = ช่องเล็กข้างกัน (คอลัมน์ D) ที่บางคนใช้จดค่าที่บวกเพิ่ม สูตรใน Sheet รวมสองช่อง
+    abilities: ABIL.map(([k, s, mod], i) => ({ k, score: N('C' + s), base: N('C' + (s + 1)), bonus: N('D' + (s + 1)) || 0, cell: 'C' + (s + 1), mod: N('C' + mod), save: N('I' + (17 + i)), prof: T('H' + (17 + i)) === '1' })),
     skills: range(25, 42).map(r => ({ name: T('J' + r), v: N('I' + r), prof: T('H' + r).toLowerCase(), cell: 'H' + r, raw: at(m, 'H' + r) })).filter(s => s.name),
     attacks: range(32, 36).map(r => ({ name: T('R' + r), hit: T('Y' + r), dmg: T('AC' + r) })).filter(a => a.name),
     // แท็บ Additional มีช่องอาวุธอีก 22 ช่อง

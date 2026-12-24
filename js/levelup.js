@@ -103,7 +103,7 @@ export function stateOf(db, s) {
   if (mast.length && first !== undefined) st.levels[first].mastery = mast;
   // ค่า Ability ใน Sheet รวมทุกอย่างแล้ว ถอยค่าที่ engine จะบวกซ้ำออก
   // STR/CON ของ Barbarian 20 สูตรใน Sheet บวก 4 ให้เอง / ค่าที่เกิน 20 จดเป็นข้อความในช่องซ่อน (ดู build21Payload)
-  const top = cls.some(c => c.cls === 'Barbarian' && c.level >= 20), want = Object.fromEntries(s.abilities.map(a => { const k = low(a.k), b = a.base || a.score || 10, t = listOf(s.resist, '~').map(x => OVER.exec(x)).find(m => m && low(m[1]).startsWith(k)); return [k, t ? +t[2] : top && ['str', 'con'].includes(k) ? Math.max(b, Math.min(25, b + 4)) : b]; }));
+  const top = cls.some(c => c.cls === 'Barbarian' && c.level >= 20), want = Object.fromEntries(s.abilities.map(a => { const k = low(a.k), b = a.base ? a.base + a.bonus : a.score || 10, t = listOf(s.resist, '~').map(x => OVER.exec(x)).find(m => m && low(m[1]).startsWith(k)); return [k, t ? +t[2] : top && ['str', 'con'].includes(k) ? Math.max(b, Math.min(25, b + 4)) : b]; }));
   for (const k of R.ABIL) st.base[k] = want[k];
   for (let i = 0; i < 12; i++) { const ab = R.derive(db, st).ab; if (R.ABIL.every(k => ab[k].total === want[k])) break; for (const k of R.ABIL) st.base[k] += want[k] - ab[k].total; }
   return { st, d: R.derive(db, st), warn, always: new Set(always.map(norm)) };
@@ -198,7 +198,7 @@ export function levelPlan(db, s, st0, d0, st) {
   const P0 = build21Payload(db, st0, d0, null), P1 = build21Payload(db, st, d, null), a0 = P0.cells['v2.1'], a1 = P1.cells['v2.1'];
 
   // ---- Ability, Skill
-  s.abilities.forEach(a => { const k = low(a.k), was = d0.ab[k].total, now = d.ab[k].total; if (was === now) return; put('v2.1', a.cell, a.base ?? '', a1[a.cell]); diff.push({ kind: 'Ability', add: `${a.k} ${was} → ${now}` }); });
+  s.abilities.forEach(a => { const k = low(a.k), was = d0.ab[k].total, now = d.ab[k].total; if (was === now) return; put('v2.1', a.cell, a.base ?? '', a1[a.cell] - (a.bonus || 0)); diff.push({ kind: 'Ability', add: `${a.k} ${was} → ${now}` }); });
   const rank = x => (!x ? 0 : x.exp ? 'e' : 1); // เฉพาะที่ Level นี้ให้ ช่องที่ผู้เล่นไม่ได้ติ๊กไว้ก่อนแล้วไม่ไปติ๊กให้
   for (const k of s.skills) { const to = rank(d.skills[k.name]); if (to === rank(d0.skills[k.name])) continue; const was = k.prof === 'e' ? 'e' : k.prof === '1' ? 1 : 0; if (!to || to === was || was === 'e') continue; put('v2.1', k.cell, k.raw, to); diff.push({ kind: to === 'e' ? 'Expertise' : 'Skill', add: k.name }); }
 
