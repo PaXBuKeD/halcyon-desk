@@ -215,6 +215,8 @@ export function levelPlan(db, s, st0, d0, st) {
   }
 
   const hp = s.hp == null ? null : s.hp + d.hp.total - d0.hp.total;
+  // HP สูงสุดเพิ่มเท่าไร HP ปัจจุบันเพิ่มเท่านั้น (ช่องว่าง = ผู้เล่นไม่ได้ใช้ช่องนี้)
+  if (Number.isFinite(s.hpNow) && text(C.R17) && hp !== s.hp) main('R17', s.hpNow + hp - s.hp);
   const dup = changes.map(c => c.cell).filter((c, i, a) => a.indexOf(c) !== i); if (dup.length) { console.error('duplicate cells', dup); stop.push('ระบบคิดช่องที่จะเขียนซ้ำกัน แจ้ง DM'); }
   return { d, changes, diff, warn: [...new Set(warn)], stop: [...new Set(stop)], sum: { cls: row.clsName, clsLevel: row.classLevel, level: d.level, from: classString(db, st0, d0), to: classString(db, st, d), hp, hpWas: s.hp, pb: d.pb !== d0.pb ? d.pb : 0, slots: slotText(d) !== slotText(d0) ? [slotText(d0) || 'ไม่มี', slotText(d)] : null, features: f.added } };
 }

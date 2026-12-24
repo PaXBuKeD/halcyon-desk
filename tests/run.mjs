@@ -115,4 +115,9 @@ await t('อัปเวลผ่าน Worker: เพิ่มได้ที�
   c.AL6 = 6; c.AE7 = 5; assert.equal((await go({ from: 'Life Cleric 6', changes: [{ cell: 'v2.1!T5', from: 'Life Cleric 6', to: 'Life Cleric 7' }] })).error, 'no_dt'); env.LIVE = 'off';
 });
 await t('อ่าน Note ของรายการ Feature ส่งให้หน้าเว็บ และหมวดที่ล้นคอลัมน์ (cont.) ยังเป็นหมวดเดิม', () => { const s = parseSheet({ ...TABS(), 'v2.1': grid({ ...CELLS['v2.1'], AC61: 'CLERIC 5 · LIFE (cont.)', AC62: 'Extra' }) }); assert.equal(s.lines.find(l => l.text === 'Extra').head, 'CLERIC 5 · LIFE'); });
+await t('ใส่ตัวละครทั้งชุดได้เฉพาะไฟล์ TEST ของ DM และไม่ทับช่องที่มีสูตร', async () => {
+  const D = { as: 'u9', dm: true, method: 'POST', body: { kind: 'fill', changes: [{ cell: 'v2.1!T7', from: null, to: 'Elf' }] } };
+  assert.equal((await req('/sheets/' + ID('e') + '/save', { ...D, dm: false })).error, 'forbidden'); assert.equal((await req('/sheets/' + ID('a') + '/save', D)).error, 'not_test'); env.LIVE = 'on'; assert.equal((await req('/chars/' + T(1) + '/save', { ...D, as: 'u1' })).error, 'bad_kind'); env.LIVE = 'off';
+  assert.equal((await req('/sheets/' + ID('e') + '/save', D)).sheet.species, 'Elf'); files[ID('e')].cells['v2.1'].U16 = '=1+A1'; assert.equal((await req('/sheets/' + ID('e') + '/save', { ...D, body: { kind: 'fill', changes: [{ cell: 'v2.1!U16', from: null, to: 5 }] } })).error, 'formula');
+});
 console.log(`ผ่านครบ ${n} ข้อ`);

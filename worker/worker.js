@@ -63,7 +63,7 @@ async function tell(env, thread, text) {
   return { post: out };
 }
 // ช่องที่อัปเวลเขียนได้ เพิ่มจากช่องของ Rest
-const LEVEL = new Set([...['T5', 'C91', 'I51', 'I52', 'I53', 'AR60', 'AR61', 'AR62', 'AS57', 'C16', 'C21', 'C26', 'C31', 'C36', 'C41'], ...Array.from({ length: 18 }, (_, i) => 'H' + (25 + i)), ...Array.from({ length: 11 }, (_, i) => 'R' + (46 + i)), ...Array.from({ length: 12 }, (_, i) => 'AC' + (45 + i)), ...Array.from({ length: 5 }, (_, i) => 'R' + (32 + i))].map(c => 'v2.1!' + c).concat('Additional!AR80', BAGS.flatMap(b => b.flatMap(c => Array.from({ length: 74 }, (_, i) => `Inventory!${c}${3 + i}`)))));
+const LEVEL = new Set([...['T5', 'R17', 'C91', 'I51', 'I52', 'I53', 'AR60', 'AR61', 'AR62', 'AS57', 'C16', 'C21', 'C26', 'C31', 'C36', 'C41'], ...Array.from({ length: 18 }, (_, i) => 'H' + (25 + i)), ...Array.from({ length: 11 }, (_, i) => 'R' + (46 + i)), ...Array.from({ length: 12 }, (_, i) => 'AC' + (45 + i)), ...Array.from({ length: 5 }, (_, i) => 'R' + (32 + i))].map(c => 'v2.1!' + c).concat('Additional!AR80', BAGS.flatMap(b => b.flatMap(c => Array.from({ length: 74 }, (_, i) => `Inventory!${c}${3 + i}`)))));
 const levelOf = t => Math.min(20, (String(t).match(/\d+/g) || []).reduce((n, x) => n + +x, 0)), DT = 10;
 /** อัปทีละ 1 Level: ช่องมาจากกฎในหน้าเว็บ Worker ตรวจว่าเพิ่ม 1 Level จริง หัก DT เอง และเขียนข้อความของ Tally เอง */
 async function levelUp(env, id, body, thread) {
@@ -83,6 +83,11 @@ async function save(env, id, body, thread) {
   if (!parseSheet(await readTabs(env, id))) bad('not_21', 409);
   await writeCells(env, id, body.changes);
   return open(env, id);
+}
+/** ใส่ตัวละครจาก Character Builder ทั้งชุด ใช้ได้กับไฟล์ TEST เท่านั้น (ทดสอบระบบกับสูตรจริงของ Sheet) */
+async function fill(env, id, body) {
+  checkChanges(body.changes); if (!parseSheet(await readTabs(env, id))) bad('not_21', 409);
+  await writeCells(env, id, body.changes); return reopen(env, id);
 }
 async function saveChar(env, user, thread, body) {
   const rows = await registry(env, true), row = rows.find(r => r.thread === thread) || bad('no_char', 404), char = pub(row, user, rows);
@@ -144,7 +149,7 @@ async function route(req, env, u, user) {
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
-    if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return save(env, p[1], b, ''); }
+    if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return b.kind === 'fill' ? fill(env, p[1], b) : save(env, p[1], b, ''); }
     if (p[0] === 'post') return repost(env, b.token);
   }
   return bad('not_found', 404);
