@@ -7,7 +7,7 @@ import { spellNote } from './rules/spellnote.js';
 import { companionOf, statText } from './statblock.js';
 import { entriesToText as noteText } from './rules/render.js';
 import { spellSlots } from './sheet21.js';
-import { offSide } from './levelup.js';
+import { offSide, widened } from './levelup.js';
 
 /** "Scribes Wizard 4 Champion Fighter 2" → [{ cls, level, sub }] / ชื่อ Subclass อยู่หน้าหรือหลัง Class ก็ได้ */
 export function parseClasses(db, text, total) {
@@ -39,15 +39,15 @@ const MANUAL_SPECIES = [[/high elf|\belf, high/i, 'Cantrip ของ High Elf'],
 const sameSub = (a, b) => norm(a) === norm(b) || (a && b && norm(a).includes(norm(b)));
 export const abbr = db => db.campaign.sourceAbbr || {};
 
-/** อ่าน Sheet แล้วบอกว่าเปลี่ยนอะไรได้บ้าง */
-export function restModel(db, sheet) {
+/** อ่าน Sheet แล้วบอกว่าเปลี่ยนอะไรได้บ้าง (d = ผลจาก stateOf ใช้ดู Spell ที่ Subclass เพิ่มเข้ารายชื่อของ Class) */
+export function restModel(db, sheet, d = null) {
   const classes = parseClasses(db, sheet.cls, sheet.level), info = [];
   for (const c of classes) {
     const cl = getClass(db, c.cls), sc = c.sub ? getSubclass(db, c.cls, c.sub) : null, i = casterInfo(db, cl, sc);
     c.cl = cl; c.sc = sc;
     if (i) info.push({ ...c, info: i, max: maxSpellLevel(i.prog, c.level), prepared: progAt(i.prepared, c.level), cantrips: progAt(i.cantrips, c.level), swap: i.fromSubclass ? 0 : SPELL_SWAP[c.cls] || 0 });
   }
-  const rest = info.filter(c => c.swap), wiz = rest.find(c => c.cls === 'Wizard'), listers = rest.filter(c => c !== wiz), inList = (c, s) => s._classes.has(c.info.listClass);
+  const rest = info.filter(c => c.swap), wiz = rest.find(c => c.cls === 'Wizard'), listers = rest.filter(c => c !== wiz), wide = Object.fromEntries(info.map(c => [c.cls, new Set(widened(db, d, c.cls).map(norm))])), inList = (c, s) => s._classes.has(c.info.listClass) || wide[c.cls].has(norm(s.name));
   const m = { classes, multi: info.length > 1, casters: info, manual: [], known: classes.length > 0 };
 
   // ---- Spell
@@ -164,7 +164,7 @@ export function restPlan(db, sheet, m, p) {
   if (m.cantrips) {
     const C = m.cantrips; let k = 0;
     C.rows.forEach((r, i) => { const n = p.cantrips[i]; if (norm(n) === norm(r.name)) return; const s = spell(n); if (!s || !C.pick.includes(s)) { stop.push(`${n} ไม่อยู่ในรายชื่อ Cantrip ที่แคมเปญอนุญาต`); return; } k++; put(r.tab, r.cell, r.name, s.name, { note: spellNote(s) }); diff.push({ kind: 'Cantrip', del: r.name, add: s.name }); });
-    const all = [...p.cantrips, ...sheet.spells.filter(s => s.lv === 0 && !C.rows.some(r => r.cell === s.cell && r.tab === s.tab)).map(s => s.name)].map(norm);
+    const all = [...p.cantrips, ...sheet.spells.filter(s => s.lv === 0 && !C.rows.some(r => r.cell === s.cell && r.tab === s.tab)).map(s => s.name)].map(norm); for (const n of p.cantrips) if (gets.has(norm(n)) && !C.rows.some(r => norm(r.name) === norm(n))) stop.push(`${n} ได้จากตัวเลือกใหม่อยู่แล้ว เลือก Cantrip อื่น`);
     if (k && new Set(all).size < all.length) stop.push('Cantrip ซ้ำกัน');
     if (k > C.max) warn.push(`Cantrip เปลี่ยนได้ ${C.max} บทต่อ Long Rest (เปลี่ยนไป ${k} บท)`); late('Cantrip ', k);
   }

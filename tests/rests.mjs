@@ -13,7 +13,7 @@ const db = await loadAll(JSON.parse(fs.readFileSync(new URL('../js/rules/campaig
 const [ROUNDS = 1, SEED = 7, ONLY = ''] = process.argv.slice(2), sim = makeSim(db, SEED), { rnd, pick, read, write } = sim;
 const subs = db.campaign.classes.flatMap(c => R.campSubclasses(db, c.name).map(q => [c.name, q.sheet])).filter(([c]) => !ONLY || c === ONLY), fails = new Map(), seen = {}; let ran = 0;
 const words = l => [...l].map(norm).sort().join(), clean = h => assert(h && !/undefined|\[object|NaN|\{[@#]/.test(h), 'คำอธิบายเพี้ยน ' + String(h).slice(0, 80));
-const load = T => { const r = read(T), s = markAlways(r, stateOf(db, r).always); return { s, m: restModel(db, s) }; };
+const load = T => { const r = read(T), q = stateOf(db, r), s = markAlways(r, q.always); return { s, m: restModel(db, s, q.d) }; };
 
 for (let round = 0; round < +ROUNDS; round++) for (const [cls, sub] of subs) {
   const lv = [3, 5, 8, 11, 14, 18, 20][rnd(7)], other = rnd(3) === 0 && lv > 4 ? pick(db.campaign.classes).name : '';
@@ -29,7 +29,7 @@ for (let round = 0; round < +ROUNDS; round++) for (const [cls, sub] of subs) {
       if (m.mastery) { one(p.mastery, m.mastery.pick, x => x.name, x => weaponHtml(db, x), x => weaponItem(db, x)); seen.mastery = (seen.mastery || 0) + 1; }
       if (m.forms) { one(p.forms, m.forms.pick, x => x.name, x => beastHtml(x), x => beastItem(db, x)); seen.forms = (seen.forms || 0) + 1; }
       m.choices.forEach((c, i) => { seen[c.id + ':' + c.label] = (seen[c.id + ':' + c.label] || 0) + 1; if (c.pool) one(p.choice[i], c.pool, x => x, x => optionHtml(db, x), x => optionItem(db, x)); else { const v = pick(c.options); clean(choiceHtml(db, c, v, s)); p.choice[i] = v; } });
-      const q = restPlan(db, s, m, p); if (q.stop.length) { if (q.stop.every(x => /เตรียมไว้ตลอด|เต็ม|ช่องว่าง|เลือกซ้ำ/.test(x))) { seen['หยุด: ' + q.stop[0].replace(/^.*? (?=เตรียม|เลือก)/, '')] = 1; continue; } assert.fail(q.stop[0]); }
+      const q = restPlan(db, s, m, p); if (q.stop.length) { if (q.stop.every(x => /เตรียมไว้ตลอด|เต็ม|ช่องว่าง|เลือกซ้ำ|ได้จากตัวเลือกใหม่/.test(x))) { seen['หยุด: ' + q.stop[0].replace(/^.*? (?=เตรียม|เลือก)/, '')] = 1; continue; } assert.fail(q.stop[0]); }
       for (const t of [...q.warn, ...q.diff.map(d => `${d.kind} ${d.add || ''} ${d.del || ''}`)]) assert(!/undefined|NaN|\[object/.test(t), 'ข้อความเพี้ยน ' + t);
       write(T, q.changes); ran++; const n = load(T), P = startPick(n.m);
       const extra = new Set(n.s.spells.filter(x => x.always).map(x => norm(x.name)));

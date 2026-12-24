@@ -59,6 +59,7 @@ function blank(name = 'T') {
 /** หลังอัปเวล: Sheet (s2) ต้องตรงกับที่ engine คิด (D) และสิ่งที่ไม่ได้แก้ต้องอยู่ครบ */
 function check(s, s2, st, D, p, d0) {
   const was = t => !p.diff.some(q => q.del && norm(q.del) === norm(t)), back = stateOf(db, s2), E = back.d;
+  const nn = s2.spells.map(q => norm(q.name)); assert.deepEqual(s2.spells.filter((q, i) => nn.indexOf(norm(q.name)) !== i).map(q => q.name), [], 'Spell ซ้ำใน Sheet');
   assert.equal(p.sum.hp, D.hp.total - d0.hp.total + s.hp, 'HP ที่บอกผู้เล่น'); same(featureGroups(db, st, D).flatMap(g => g.items), s2.lines.map(l => l.text), 'Feature ใน Sheet', s.lines.map(l => l.text).filter(was));
   const lay = spellLayout(db, D).placed; same(lay.map(q => q.name), s2.spells.map(q => q.name), 'Spell ใน Sheet', s.spells.map(q => q.name).filter(was)); same(lay.filter(q => q.level && q.bubble).map(q => q.name), s2.spells.filter(q => q.lv && q.on).map(q => q.name), 'Spell ที่เตรียม', s.spells.filter(q => q.on).map(q => q.name).filter(was)); same(lay.filter(q => q.style).map(q => q.name), s2.spells.filter(q => q.always).map(q => q.name), 'Spell พื้นเทา', s.spells.filter(q => q.always).map(q => q.name));
   for (const k of AB) assert.equal(E.ab[k].total, D.ab[k].total, 'Ability ' + k); assert.equal(E.hp.total, D.hp.total, 'HP อ่านกลับ');

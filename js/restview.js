@@ -12,7 +12,7 @@ let db = null, loading = null;
 /** โหลดข้อมูลกฎครั้งแรก (เก็บในเบราว์เซอร์ 7 วัน) */
 export function rules(onStep) {
   if (db) return Promise.resolve(db);
-  loading = loading || fetch('js/rules/campaign.json?v=35').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
+  loading = loading || fetch('js/rules/campaign.json?v=36').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
   loading.catch(() => { loading = null; }); return loading;
 }
 
@@ -21,7 +21,7 @@ addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 
 export function restView(box, r, path, done) {
   dirty = false;
-  let s = markAlways(r.sheet, stateOf(db, r.sheet).always), m = restModel(db, s), p = startPick(m), busy = false;
+  const now = stateOf(db, r.sheet); let s = markAlways(r.sheet, now.always), m = restModel(db, s, now.d), p = startPick(m), busy = false;
   const canSave = r.char.can && r.editor && r.live;
   const same = (a, b) => norm(a) === norm(b), bare = t => t.replace(/^[^:]+:\s*/, '');
   const pickRow = (k, i, label, now, was, sub) => `<div class="pick${same(now, was) ? '' : ' ch'}"><span>${esc(label)}</span><button data-pick="${k}" data-i="${i}"><b>${esc(now)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<em>เปลี่ยน</em></button></div>`;
