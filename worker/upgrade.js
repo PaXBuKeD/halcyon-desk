@@ -16,10 +16,10 @@ export const STEPS = 1 + TABS.length + 1 + PARTS.length;
 
 const batch = (env, id, requests) => (requests.length ? g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }) : null);
 const letter = n => { let t = ''; while (n > 0) { n--; t = String.fromCharCode(65 + n % 26) + t; n = Math.floor(n / 26); } return t; };
-async function meta(env, id) {
-  const j = await g(env, `${S(id)}?fields=${encodeURIComponent('properties.title,sheets.properties(sheetId,title,index,hidden,gridProperties(rowCount,columnCount)),namedRanges,developerMetadata(metadataId,metadataKey,metadataValue)')}`), tag = (j.developerMetadata || []).find(m => m.metadataKey === KEY);
+async function meta(env, id, more = '') {
+  const j = await g(env, `${S(id)}?fields=${encodeURIComponent(`properties.title,sheets(properties(sheetId,title,index,hidden,gridProperties(rowCount,columnCount)),protectedRanges(protectedRangeId${more})),namedRanges,developerMetadata(metadataId,metadataKey,metadataValue)`)}`), tag = (j.developerMetadata || []).find(m => m.metadataKey === KEY);
   let job = null; if (tag) try { job = { id: tag.metadataId, ...JSON.parse(tag.metadataValue) }; } catch { /* ใช้ไม่ได้ = ไม่มี */ }
-  return { title: j.properties.title, tabs: j.sheets.map(s => s.properties), names: j.namedRanges || [], job };
+  return { title: j.properties.title, tabs: j.sheets.map(s => ({ ...s.properties, locks: s.protectedRanges || [] })), names: j.namedRanges || [], job };
 }
 /** old = ยังเป็นรุ่นเก่า, busy = ทำค้างอยู่, new = เป็น 2.1 ของแคมเปญแล้ว (undo = ย้อนได้) */
 async function state(env, id, m) {
@@ -59,9 +59,10 @@ export async function step(env, id, n, template) {
   }
   const gid = Object.fromEntries(fresh.map(t => [t.title, t.sheetId])); if (TABS.some(t => gid[t] === undefined)) bad('upgrade_order', 409);
   if (n === TABS.length + 1) {
-    // ชื่อช่วง (Named range) ที่ติดมากับแท็บเป็นชื่อเฉพาะแท็บ ทำใหม่ให้เหมือนต้นฉบับ แล้วเรียงแท็บและซ่อนแท็บเก่า
-    const t = await templateMeta(env, template), at = Object.fromEntries(t.tabs.map(x => [x.sheetId, x.title])), ours = new Set(Object.values(gid));
-    await batch(env, id, [...m.names.filter(x => ours.has(x.range.sheetId)).map(x => ({ deleteNamedRange: { namedRangeId: x.namedRangeId } })), ...t.names.filter(x => gid[at[x.range.sheetId]] !== undefined).map(x => ({ addNamedRange: { namedRange: { name: x.name, range: { ...x.range, sheetId: gid[at[x.range.sheetId]] } } } })),
+    // การเตือนเมื่อแก้ช่องสูตรไม่ตามมาตอนคัดลอก ใส่ให้ใหม่ / ชื่อช่วง (Named range) ที่ติดมากับแท็บเป็นชื่อเฉพาะแท็บ ทำใหม่ให้เหมือนต้นฉบับ แล้วเรียงแท็บและซ่อนแท็บเก่า
+    const t = await templateMeta(env, template), at = Object.fromEntries(t.tabs.map(x => [x.sheetId, x.title])), ours = new Set(Object.values(gid)), move = (r, sheetId) => ({ ...r, sheetId });
+    await batch(env, id, [...m.tabs.filter(x => ours.has(x.sheetId)).flatMap(x => x.locks.map(p => ({ deleteProtectedRange: { protectedRangeId: p.protectedRangeId } }))), ...t.tabs.filter(x => gid[x.title] !== undefined).flatMap(x => x.locks.filter(p => p.warningOnly).map(p => ({ addProtectedRange: { protectedRange: { range: move(p.range, gid[x.title]), description: p.description || '', warningOnly: true, ...(p.unprotectedRanges ? { unprotectedRanges: p.unprotectedRanges.map(r => move(r, gid[x.title])) } : {}) } } }))),
+      ...m.names.filter(x => ours.has(x.range.sheetId)).map(x => ({ deleteNamedRange: { namedRangeId: x.namedRangeId } })), ...t.names.filter(x => gid[at[x.range.sheetId]] !== undefined).map(x => ({ addNamedRange: { namedRange: { name: x.name, range: { ...x.range, sheetId: gid[at[x.range.sheetId]] } } } })),
       ...ORDER.map((x, i) => ({ updateSheetProperties: { properties: { sheetId: gid[x], index: i, hidden: false }, fields: 'index,hidden' } })), ...m.job.old.filter(([x]) => m.tabs.some(q => q.sheetId === x)).map(([sheetId]) => ({ updateSheetProperties: { properties: { sheetId, hidden: true }, fields: 'hidden' } }))]);
     return { next: n + 1 };
   }
@@ -71,7 +72,7 @@ export async function step(env, id, n, template) {
   await batch(env, id, out); return { next: n + 1 < STEPS ? n + 1 : 'fill', n: out.length };
 }
 let TM = null;
-async function templateMeta(env, template) { if (!TM || TM.until < Date.now()) TM = { ...await meta(env, template), until: Date.now() + 6e5 }; return TM; }
+async function templateMeta(env, template) { if (!TM || TM.until < Date.now()) TM = { ...await meta(env, template, ',range,description,warningOnly,unprotectedRanges'), until: Date.now() + 6e5 }; return TM; }
 
 /** ใส่ข้อมูลตัวละคร ส่งมาเป็นชุดละไม่เกิน 500 ช่อง */
 export async function fill(env, id, b) {
