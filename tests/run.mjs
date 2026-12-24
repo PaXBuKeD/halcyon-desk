@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import worker from '../worker/worker.js';
 import { parseSheet, sheetId, colNum } from '../js/sheet21.js';
-import { writeCells } from '../worker/google.js';
+import { writeCells, syncFormulas } from '../worker/google.js';
+import { VERSION, LATEST } from '../worker/formulas.js';
+import { hash } from '../worker/fhash.js';
 import { tradePlan, tradeText, stamp, pay, coinText, sellInfo, goods, total } from '../js/trade.js';
 import { TABS, CELLS, GREY_DEMO, grid } from '../js/sample.js';
 let n = 0; const t = async (name, f) => { await f(); n++; console.log('✓', name); };
@@ -17,6 +19,7 @@ const row = (i, name, uid, id, type = 'GSheet 2.1') => ({ properties: { 'ชื�
 const pages = [[row(1, 'Maren', 'u1', ID('a')), row(2, 'Priv', 'u1', ID('b')), row(3, 'View', 'u1', ID('c'))], [row(4, 'Old', 'u2', ID('d'), 'Sheet เก่า'), row(5, 'S1', 'u1', ID('f')), row(6, 'S2', 'u2', ID('f')), row(7, 'Bey', 'u1', '', 'D&D Beyond')]];
 const hook = { sent: [], fail: 0, room: 'forum' }, calls = []; let member = { roles: [], user: { id: 'u1', username: 'one' } }, api = '';
 let quota = null; const later = globalThis.setTimeout; globalThis.setTimeout = f => later(f, 0);
+const column = (f, r) => { const [, tab, c, a, b] = /^'(.+)'!([A-Z]+)(\d+):[A-Z]+(\d+)$/.exec(r), v = []; for (let i = +a; i <= +b; i++) { const x = f.cells[tab]?.[c + i]; v.push(x == null || x === '' ? [] : [x]); } while (v.length && !v[v.length - 1].length) v.pop(); return v.length ? { values: v } : {}; };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s }); calls.push([init.method || 'GET', u.pathname]);
   if (u.host === 'oauth2.googleapis.com') { const [h, p, s] = init.body.get('assertion').split('.'); assert(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', kp.publicKey, Buffer.from(s, 'base64url'), Buffer.from(h + '.' + p))); return J({ access_token: 'at', expires_in: 3600 }); }
@@ -29,11 +32,11 @@ globalThis.fetch = async (url, init = {}) => {
   const id = /\/(?:spreadsheets|files)\/([\w-]+)/.exec(u.pathname)[1], f = files[id]; if (!f) return J({}, 404);
   if (u.host === 'www.googleapis.com') return f.locked ? J({}, 404) : J({ name: f.name, capabilities: { canEdit: f.editor } });
   if (f.locked) return J({}, 403);
-  const cell = r => { const [tab, a] = r.split('!'); return f.cells[tab][a]; };
-  if (u.pathname.endsWith(':batchGet')) return J({ valueRanges: u.searchParams.getAll('ranges').map(r => (r.includes(':') ? { values: grid(f.cells[r.split('!')[0]]) } : cell(r) == null || cell(r) === '' ? {} : { values: [[cell(r)]] })) });
-  const GID = { 'v2.1': 0, Additional: 11, Inventory: 22 }, L = n => (n >= 26 ? String.fromCharCode(64 + Math.floor(n / 26)) : '') + String.fromCharCode(65 + n % 26);
-  if (u.pathname.endsWith(':batchUpdate')) { if (!f.editor) return J({}, 403); for (const { updateCells: x } of JSON.parse(init.body).requests) { const tab = Object.keys(GID).find(k => GID[k] === x.start.sheetId), a = L(x.start.columnIndex) + (x.start.rowIndex + 1), c = x.rows[0].values[0], v = c.userEnteredValue; assert(x.fields.startsWith('userEnteredValue')); f.cells[tab][a] = v.numberValue ?? v.stringValue ?? ''; if (x.fields.includes('note')) (f.notes ||= {})[tab + '!' + a] = c.note; if (x.fields.includes('backgroundColor')) f.grey[c.userEnteredFormat ? 'add' : 'delete'](tab + '!' + a); } return J({}); }
-  if (/spreadsheets\/[\w-]+$/.test(u.pathname)) { if (!u.searchParams.has('ranges')) return J({ sheets: Object.entries(GID).filter(([k]) => f.cells[k]).map(([title, sheetId]) => ({ properties: { title, sheetId } })) }); return J({ sheets: [...f.grey].map(k => { const [title, a] = k.split('!'), [, c, r] = /([A-Z]+)(\d+)/.exec(a); return { properties: { title }, data: [{ startRow: r - 1, startColumn: colNum(c) - 1, rowData: [{ values: [{ userEnteredFormat: { backgroundColor: { red: .8509804, green: .8509804, blue: .8509804 } } }] }] }] }; }) }); }
+  const cell = r => { const [tab, a] = r.replace(/'/g, '').split('!'); return f.cells[tab][a]; };
+  if (u.pathname.endsWith(':batchGet')) return J({ valueRanges: u.searchParams.getAll('ranges').map(r => (/^'/.test(r) ? column(f, r) : r.includes(':') ? { values: grid(f.cells[r.split('!')[0]]) } : cell(r) == null || cell(r) === '' ? {} : { values: [[cell(r)]] })) });
+  const GID = { 'v2.1': 0, Additional: 11, Inventory: 22, 'Class Info': 33 }, L = n => (n >= 26 ? String.fromCharCode(64 + Math.floor(n / 26)) : '') + String.fromCharCode(65 + n % 26);
+  if (u.pathname.endsWith(':batchUpdate')) { if (!f.editor) return J({}, 403); for (const { updateCells: x, createDeveloperMetadata: m, updateDeveloperMetadata: um } of JSON.parse(init.body).requests) { if (m) { f.meta = { ...m.developerMetadata, metadataId: 7 }; continue; } if (um) { assert.equal(um.dataFilters[0].developerMetadataLookup.metadataId, 7); f.meta.metadataValue = um.developerMetadata.metadataValue; continue; } const tab = Object.keys(GID).find(k => GID[k] === x.start.sheetId), a = L(x.start.columnIndex) + (x.start.rowIndex + 1), c = x.rows[0].values[0], v = c.userEnteredValue; assert(x.fields.startsWith('userEnteredValue')); f.cells[tab][a] = v.numberValue ?? v.stringValue ?? v.formulaValue ?? ''; if (x.fields.includes('note')) (f.notes ||= {})[tab + '!' + a] = c.note; if (x.fields.includes('backgroundColor')) f.grey[c.userEnteredFormat ? 'add' : 'delete'](tab + '!' + a); } return J({}); }
+  if (/spreadsheets\/[\w-]+$/.test(u.pathname)) { if (!u.searchParams.has('ranges')) return J({ ...(f.meta ? { developerMetadata: [f.meta] } : {}), sheets: Object.entries(GID).filter(([k]) => f.cells[k]).map(([title, sheetId]) => ({ properties: { title, sheetId } })) }); return J({ sheets: [...f.grey].map(k => { const [title, a] = k.split('!'), [, c, r] = /([A-Z]+)(\d+)/.exec(a); return { properties: { title }, data: [{ startRow: r - 1, startColumn: colNum(c) - 1, rowData: [{ values: [{ userEnteredFormat: { backgroundColor: { red: .8509804, green: .8509804, blue: .8509804 } } }] }] }] }; }) }); }
   const r = decodeURIComponent(u.pathname.split('/values/')[1]); return J(cell(r) == null ? {} : { values: [[cell(r)]] });
 };
 const tok = (uid, dm) => worker._sign({ use: 'session', uid, name: uid, dm, exp: Date.now() + 1e6 }, env.SESSION_SECRET);
@@ -123,9 +126,22 @@ await t('ใส่ตัวละครทั้งชุดได้เฉพ�
   assert.equal((await req('/sheets/' + ID('e') + '/save', D)).sheet.species, 'Elf'); files[ID('e')].cells['v2.1'].U16 = '=1+A1'; assert.equal((await req('/sheets/' + ID('e') + '/save', { ...D, body: { kind: 'fill', changes: [{ cell: 'v2.1!U16', from: null, to: 5 }] } })).error, 'formula');
 });
 await t('โควตา Google เต็ม: ลองใหม่เอง เขียนไปแล้วต้องไม่ตอบว่าไม่สำเร็จ และยังไม่เขียนต้องไม่ตอบว่าสำเร็จ', async () => {
-  mk(ID('e'), 'Maren TEST copy', true); const c = files[ID('e')].cells['v2.1'], go = to => req('/sheets/' + ID('e') + '/save', { as: 'u9', dm: true, method: 'POST', body: { kind: 'rest', changes: [{ cell: 'v2.1!D102', from: c.D102, to }] } });
+  mk(ID('e'), 'Maren TEST copy', true); files[ID('e')].meta = { metadataKey: 'halcyonFormulas', metadataValue: VERSION, metadataId: 7 }; const c = files[ID('e')].cells['v2.1'], go = to => req('/sheets/' + ID('e') + '/save', { as: 'u9', dm: true, method: 'POST', body: { kind: 'rest', changes: [{ cell: 'v2.1!D102', from: c.D102, to }] } });
   let n = 0; quota = u => u.pathname.endsWith(':batchUpdate') && n++ < 2; let r = await go('Bane'); assert.equal(r.s, 200); assert(r.sheet.spells.some(x => x.name === 'Bane')); assert.equal(n, 3);
   let wrote = false; quota = u => { if (u.pathname.endsWith(':batchUpdate')) { wrote = true; return false; } return wrote; }; r = await go('Bless'); assert.deepEqual([r.s, r.reload, c.D102], [200, true, 'Bless']);
   quota = () => true; r = await go('Sleep'); assert.deepEqual([r.s, r.error, c.D102], [503, 'google_busy', 'Bless']); quota = null;
+});
+await t('สูตรรุ่นเก่า: อัปเดตเฉพาะช่องที่รู้จัก ไม่ทับช่องที่แก้เอง ครั้งต่อไปไม่อ่านสูตรและไม่เขียนซ้ำ', async () => {
+  const U = LATEST['v2.1'].U16, was = [...U], C = LATEST['Class Info'], g0 = C.B251[0], D = { as: 'u9', dm: true, method: 'POST' };
+  U[1] = hash('=OLD()'); mk(ID('g'), 'Formula TEST', true); const f = files[ID('g')], m = f.cells['v2.1']; f.cells['Class Info'] = { B252: 'My Homebrew' }; m.U16 = '=OLD()'; m.I54 = '=MINE()';
+  const go = to => req('/sheets/' + ID('g') + '/save', { ...D, body: { kind: 'rest', changes: [{ cell: 'v2.1!D102', from: m.D102, to }] } });
+  let r = await go('Bane'); assert.equal(r.s, 200); assert.equal(m.D102, 'Bane'); assert.equal(m.U16, U[0]); assert.equal(m.I54, '=MINE()'); assert(r.formulas.left.includes('v2.1!I54')); assert.equal(f.cells['Class Info'].B251, g0); assert.equal(f.cells['Class Info'].B252, 'My Homebrew'); assert.equal(f.cells['Class Info'].E252, undefined); assert.equal(f.meta.metadataValue, VERSION);
+  m.U16 = '=OLD()'; calls.length = 0; r = await go('Bless'); assert.equal(r.formulas, undefined); assert.equal(m.U16, '=OLD()'); assert.equal(calls.filter(c => c[1].endsWith(':batchUpdate')).length, 1);
+  f.meta.metadataValue = 'x'; r = await go('Command'); assert.equal(r.formulas.n, 1); assert.equal(m.U16, U[0]);
+  f.meta.metadataValue = 'x'; const before = calls.length; r = await go('Bane'); assert.equal(r.formulas, undefined); assert.equal(f.meta.metadataValue, VERSION); U.splice(0, 2, ...was);
+});
+await t('อัปเดตสูตรไม่สำเร็จ หรือไม่ใช่ 2.1: บันทึกได้ตามปกติ และไม่แตะสูตร', async () => {
+  mk(ID('g'), 'Formula TEST', true); const f = files[ID('g')], m = f.cells['v2.1']; quota = (u, i) => /createDeveloper/.test(i.body || ''); const r = await req('/sheets/' + ID('g') + '/save', { as: 'u9', dm: true, method: 'POST', body: { kind: 'rest', changes: [{ cell: 'v2.1!D102', from: m.D102, to: 'Bane' }] } }); quota = null; assert.equal(r.s, 200); assert.equal(m.D102, 'Bane'); assert.equal(f.meta, undefined);
+  assert.equal(await syncFormulas(env, ID('d')), null); assert.equal(files[ID('d')].meta, undefined);
 });
 console.log(`ผ่านครบ ${n} ข้อ`);

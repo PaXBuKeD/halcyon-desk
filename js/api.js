@@ -36,7 +36,8 @@ export async function call(method, path, body) {
 }
 /** บันทึก ถ้าเขียนแล้วแต่อ่าน Sheet กลับมาไม่ทัน (โควตา Google เต็ม) รอแล้วอ่านใหม่ให้เอง คืนค่าไม่มี sheet = อ่านไม่ได้จริง ๆ แต่บันทึกไปแล้ว */
 export async function save(path, body) {
-  const n = await call('POST', path + '/save', body);
+  const n = await call('POST', path + '/save', body), f = n.formulas;
+  if (f && typeof dispatchEvent === 'function') dispatchEvent(new CustomEvent('formulas', { detail: `อัปเดตสูตรใน Sheet เป็นรุ่นล่าสุดแล้ว ${f.n} ช่อง${f.left.length ? ` ไม่ได้แตะ ${f.left.length} ช่องที่เจ้าของแก้เอง` : ''}` }));
   for (const ms of [1000, 8000, 20000]) { if (n.sheet) break; await new Promise(f => setTimeout(f, ms)); const again = await call('GET', path).catch(() => null); if (again?.sheet) Object.assign(n, { sheet: again.sheet, editor: again.editor }); }
   return n;
 }

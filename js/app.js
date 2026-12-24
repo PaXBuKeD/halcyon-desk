@@ -5,7 +5,8 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sg = n => (n == null || n === '' ? '–' : Number(n) >= 0 ? '+' + Number(n) : String(n).replace('-', '−'));
 const href = u => (/^https:\/\//.test(u) ? esc(u) : '#/');
-const toast = t => { const e = $('#toast'); e.textContent = t; e.className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => { e.className = ''; }, 3500); };
+const toast = (t, ms = 3500) => { const e = $('#toast'); e.textContent = t; e.className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => { e.className = ''; }, ms); };
+addEventListener('formulas', e => toast(e.detail, 9000));
 let me = null, note = takeLogin(), find = '', turn = 0, guard = () => false, last = location.hash;
 
 function top() {

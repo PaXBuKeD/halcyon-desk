@@ -7,7 +7,7 @@
 import { Err, bad } from './err.js';
 import { login, callback, verify, sign } from './auth.js';
 import { registry, forget } from './registry.js';
-import { readTabs, readGrey, fileInfo, writeCells, checkChanges, readCell, keyOf } from './google.js';
+import { readTabs, readGrey, fileInfo, writeCells, syncFormulas, checkChanges, readCell, keyOf } from './google.js';
 import { post, hasHook, hookInfo } from './discord.js';
 import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
 import { levelText } from '../js/leveltext.js';
@@ -75,7 +75,12 @@ async function levelUp(env, id, body, thread) {
   const now = await reopen(env, id), n = now.sheet || {}; return { ...await tell(env, thread, levelText({ name: s.name, from: s.cls, to: t.to, level: (s.level || 0) + 1, hpWas: s.hp, hp: n.hp, dt: body.dt ? [s.dt, s.dt - DT] : null, picks: body.picks }, plain)), ...now };
 }
 async function repost(env, token) { const t = await verify(token, env.SESSION_SECRET, 'post') || bad('post_expired', 410); await post(env, t.thread, t.text); return { ok: true }; }
+/** ก่อนบันทึกทุกครั้ง ถ้าสูตรใน Sheet เป็นรุ่นเก่า อัปเดตให้ก่อน แล้วค่อยอ่านค่าไปคิดต่อ */
 async function save(env, id, body, thread) {
+  if (!['trade', 'level', 'rest'].includes(body.kind)) bad('bad_kind');
+  const f = await syncFormulas(env, id), out = await write(env, id, body, thread); return f?.n ? { ...out, formulas: f } : out;
+}
+async function write(env, id, body, thread) {
   if (body.kind === 'trade') return trade(env, id, body, thread);
   if (body.kind === 'level') return levelUp(env, id, body, thread);
   if (body.kind !== 'rest') bad('bad_kind');

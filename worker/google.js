@@ -1,6 +1,8 @@
 // บัญชีบอทของ Google (service account) อ่านและเขียนเฉพาะ Sheet ที่เจ้าของแชร์ให้ / secret: GOOGLE_KEY = ข้อความทั้งไฟล์ .json
 import { Err, bad } from './err.js';
-import { RANGES, COLOR_RANGES, FEATS, greyCells, notesOf, colNum } from '../js/sheet21.js';
+import { hash } from './fhash.js';
+import { VERSION, LATEST } from './formulas.js';
+import { RANGES, COLOR_RANGES, FEATS, SIGN, greyCells, notesOf, colNum } from '../js/sheet21.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly';
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -105,5 +107,36 @@ export async function writeCells(env, id, changes) {
   });
   try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); throw e; }
   return { n: changes.length };
+}
+const META = 'halcyonFormulas', MAIN = ['v2.1', 'Additional', 'Inventory'], TOGETHER = { 'v2.1!AX26': 'ability check', 'v2.1!AY26': 'ability check' };
+/**
+ * อัปเดตสูตรให้เท่าต้นฉบับล่าสุด (worker/formulas.js) ไฟล์จดเลขรุ่นไว้ในตัวเอง ตรงกันแล้ว = จบใน 1 คำขอ ไม่อ่านและไม่เขียนสูตร
+ * เปลี่ยนเฉพาะช่องที่ยังเป็นสูตรรุ่นเก่าที่รู้จัก ช่องที่เจ้าของแก้เองไม่แตะ / แท็บข้อมูลเปลี่ยนทีละแถวพร้อมกัน กันได้ข้อมูลปนสองรุ่น
+ * โควตา Google เต็ม = ไม่รอ ข้ามไปก่อน บันทึกครั้งหน้าค่อยทำ
+ * คืน { n: จำนวนช่องที่อัปเดต, left: ช่องที่เจ้าของแก้เอง } / null = ทำไม่สำเร็จ ไม่กระทบการบันทึก
+ */
+export async function syncFormulas(env, id) {
+  try {
+    const j = await g(env, `${S(id)}?fields=${encodeURIComponent('developerMetadata(metadataId,metadataKey,metadataValue),sheets.properties(sheetId,title)')}`, {}, []);
+    const gid = Object.fromEntries(j.sheets.map(s => [s.properties.title, s.properties.sheetId])), tag = (j.developerMetadata || []).find(m => m.metadataKey === META);
+    if (IDS.size > 500) IDS.clear(); IDS.set(id, gid);
+    if (tag?.metadataValue === VERSION) return { n: 0, left: [] };
+    if (gid['v2.1'] === undefined || !String((await g(env, `${S(id)}/values/${encodeURIComponent('v2.1!' + SIGN.cell)}`, {}, [])).values?.[0]?.[0] ?? '').startsWith(SIGN.starts)) return null; // ไม่ใช่ 2.1
+    const runs = [], all = []; // ช่องที่ติดกันในคอลัมน์เดียวอ่านเป็นช่วงเดียว
+    for (const [tab, cells] of Object.entries(LATEST)) if (gid[tab] !== undefined) for (const [a, [to, old]] of Object.entries(cells)) {
+      const [, col, r] = /^([A-Z]+)(\d+)$/.exec(a), last = runs[runs.length - 1], c = { cell: `${tab}!${a}`, tab, col, row: +r, to, old: old.split(' ') };
+      if (last && last.tab === tab && last.col === col && last.b === +r - 1) { last.b = +r; last.list.push(c); } else runs.push({ tab, col, a: +r, b: +r, list: [c] }); all.push(c);
+    }
+    for (let i = 0; i < runs.length; i += 200) {
+      const part = runs.slice(i, i + 200), k = await g(env, `${S(id)}/values:batchGet?${q(part.map(x => `'${x.tab}'!${x.col}${x.a}:${x.col}${x.b}`))}&valueRenderOption=FORMULA`, {}, []);
+      part.forEach((x, n) => { if (!k.valueRanges?.[n]) bad('google', 502); x.list.forEach((c, m) => { c.now = hash(k.valueRanges[n].values?.[m]?.[0]); }); });
+    }
+    const group = c => (MAIN.includes(c.tab) ? TOGETHER[c.cell] || c.cell : c.tab + c.row), latest = c => c.now === hash(c.to), own = new Set(all.filter(c => !latest(c) && !c.old.includes(c.now)).map(group));
+    const todo = all.filter(c => !latest(c) && !own.has(group(c)));
+    const requests = todo.map(c => ({ updateCells: { rows: [{ values: [{ userEnteredValue: typeof c.to === 'number' ? { numberValue: c.to } : c.to === '' ? {} : c.to.startsWith('=') ? { formulaValue: c.to } : { stringValue: c.to } }] }], fields: 'userEnteredValue', start: { sheetId: gid[c.tab], rowIndex: c.row - 1, columnIndex: colNum(c.col) - 1 } } }));
+    requests.push(tag ? { updateDeveloperMetadata: { dataFilters: [{ developerMetadataLookup: { metadataId: tag.metadataId } }], developerMetadata: { metadataValue: VERSION }, fields: 'metadataValue' } } : { createDeveloperMetadata: { developerMetadata: { metadataKey: META, metadataValue: VERSION, location: { spreadsheet: true }, visibility: 'DOCUMENT' } } });
+    await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }, []);
+    return { n: todo.length, left: all.filter(c => own.has(group(c)) && MAIN.includes(c.tab)).map(c => c.cell) };
+  } catch (e) { console.error('formulas ' + (e.code || e.message)); return null; }
 }
 export async function readCell(env, id, cell) { const j = await g(env, `${S(id)}/values/${encodeURIComponent(cell)}?valueRenderOption=FORMULA`); return j.values?.[0]?.[0] ?? ''; }
