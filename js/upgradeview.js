@@ -18,7 +18,7 @@ export async function upgradeView(box, r, path, db, share) {
     working = true; err = ''; pct = 0; draw(); const total = info.steps + 3; let k = 0; const tick = () => { pct = Math.min(99, Math.round(++k / total * 100)); const e = box.querySelector('progress'); if (e) { e.value = pct; e.parentElement.lastChild.textContent = ` ${pct}%`; } };
     try {
       for (let n = 0; n !== 'fill';) { n = (await send({ act: 'step', n })).next; k = n === 'fill' ? info.steps : Math.max(k, n - 1); tick(); }
-      const c = plan.changes; for (let i = 0; i < Math.max(1, c.length); i += 450) { await send({ act: 'fill', changes: c.slice(i, i + 450), ...(i ? {} : { attack: plan.attack, gear: plan.gear }) }); tick(); }
+      const c = plan.changes; for (let i = 0; i < Math.max(1, c.length); i += 450) { await send({ act: 'fill', changes: c.slice(i, i + 450), ...(i ? {} : { attack: plan.attack, gear: plan.gear, own: plan.own }) }); tick(); }
       const f = await send({ act: 'finish' }); pct = -1; let n = f; for (const ms of [2000, 8000, 20000]) { if (n.sheet) break; await wait(ms); n = await call('GET', path).catch(() => n); }
       done = { sheet: n.sheet, type: f.type, diff: n.sheet ? valueDiff(s, n.sheet) : null }; info = { ...info, state: 'new', undo: true };
     } catch (e) { if (!e.code) console.error(e); pct = -1; err = e.message + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : ''); at = 1; try { info = { ...info, state: (await call('GET', api)).state }; } catch { /* อ่านไม่ได้ ใช้ของเดิม */ } }

@@ -38,7 +38,7 @@ export function stateOf(db, s) {
   if (sp) st.species.sheet = sp.sheet; if (bg) st.background.sheet = bg.sheet;
   st.languages = s.langs.filter(l => norm(l) !== 'common');
   st.species.choices = { skills: s.skills.filter(k => ['1', 'e'].includes(k.prof)).map(k => k.name) };
-  for (const c of cls) { const at = R.subclassLevel(R.getClass(db, c.cls)); for (let i = 1; i <= c.level; i++) st.levels.push({ cls: c.cls, ...(i === at && c.sub ? { subclass: c.sub } : {}) }); if (c.level >= at && !c.sub) warn.push(`อ่าน Subclass ของ ${c.cls} จากช่อง Class & Level ไม่ออก Feature และ Spell ของ Subclass จะไม่เพิ่มให้`); }
+  for (const c of cls) { const at = R.subclassLevel(R.getClass(db, c.cls)); for (let i = 1; i <= c.level; i++) st.levels.push({ cls: c.cls, old: true, ...(i === at && c.sub ? { subclass: c.sub } : {}) }); if (c.level >= at && !c.sub) warn.push(`อ่าน Subclass ของ ${c.cls} จากช่อง Class & Level ไม่ออก Feature และ Spell ของ Subclass จะไม่เพิ่มให้`); }
   if (!st.levels.length) return { st, d: null, warn };
   st.levels[0].expertise = s.skills.filter(k => k.prof === 'e').map(k => k.name);
   if (sp) speciesOf(db, s, st, sp);

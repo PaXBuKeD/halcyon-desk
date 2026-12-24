@@ -30,7 +30,10 @@ async function state(env, id, m) {
 }
 let NAMES = null;
 /** ชื่ออาวุธและของที่สวมที่ต้นฉบับมี */
-async function names(env, template) { if (NAMES && NAMES.until > Date.now()) return NAMES.v; const j = await g(env, `${S(template)}/values:batchGet?${q(["'Attack Info'!B7:B201", "'Gear Info'!B7:B201"])}`), [attack, gear] = j.valueRanges.map(r => (r.values || []).map(x => String(x[0] ?? '').trim()).filter(Boolean)); NAMES = { v: { attack, gear }, until: Date.now() + 36e5 }; return NAMES.v; }
+async function names(env, template) {
+  if (NAMES && NAMES.until > Date.now()) return NAMES.v; const j = await g(env, `${S(template)}/values:batchGet?${q(["'Attack Info'!B7:AN201", "'Gear Info'!B7:B201"])}&valueRenderOption=FORMULA`), rows = j.valueRanges.map(r => (r.values || []).filter(x => String(x[0] ?? '').trim()));
+  NAMES = { v: { attack: rows[0].map(r => ATK.map(c => r[colNum(c) - 2] ?? '')), gear: rows[1].map(x => String(x[0]).trim()) }, until: Date.now() + 36e5 }; return NAMES.v;
+}
 
 export async function look(env, id, template) {
   const m = await meta(env, id), st = await state(env, id, m), oldTabs = m.tabs.map(t => t.title).filter(t => t.startsWith(OLD)), out = { state: st, title: m.title, undo: !!m.job?.old && oldTabs.length > 0, steps: STEPS, editor: (await fileInfo(env, id)).editor };
@@ -49,7 +52,7 @@ export async function step(env, id, n, template) {
   if (n === 0) {
     if (st === 'busy') return { next: 1 }; if (!(await fileInfo(env, id)).editor) bad('not_editor', 409);
     const kind = kindOf(m.tabs.map(t => t.title)), job = { state: 'busy', renamed: true, kind, at: new Date().toISOString(), old: m.tabs.map(t => [t.sheetId, t.title, t.hidden ? 1 : 0]) };
-    await batch(env, id, [...m.tabs.map(t => rename(t.sheetId, (OLD + t.title).slice(0, 99))), ...m.names.map(x => ({ updateNamedRange: { namedRange: { namedRangeId: x.namedRangeId, name: NAME + x.name.replace(/^.*!/, '') }, fields: 'name' } })), saveJob(job, m.job?.id)]);
+    await batch(env, id, [...m.tabs.map(t => rename(t.sheetId, (OLD + t.title).slice(0, 99))), ...m.names.filter(x => !x.name.includes('!')).map(x => ({ updateNamedRange: { namedRange: { namedRangeId: x.namedRangeId, name: NAME + x.name }, fields: 'name' } })), saveJob(job, m.job?.id)]);
     forgetTabs(id); return { next: 1 };
   }
   if (st !== 'busy') bad('upgrade_order', 409); const mine = new Set(m.job.old.map(x => x[0])), fresh = m.tabs.filter(t => !mine.has(t.sheetId));
@@ -81,15 +84,20 @@ export async function step(env, id, n, template) {
 let TM = null;
 async function templateMeta(env, template) { if (!TM || TM.until < Date.now()) TM = { ...await meta(env, template, ',range,description,warningOnly,unprotectedRanges'), until: Date.now() + 6e5 }; return TM; }
 
-/** ใส่ข้อมูลตัวละคร ส่งมาเป็นชุดละไม่เกิน 500 ช่อง */
+/** ใส่ข้อมูลตัวละคร (own = ค่าที่เจ้าของแก้ไว้ในแถวอาวุธที่ต้นฉบับมีอยู่แล้ว) ส่งมาเป็นชุดละไม่เกิน 500 ช่อง */
 export async function fill(env, id, b) {
   const m = await meta(env, id); if (m.job?.state !== 'busy') bad('upgrade_order', 409); const mine = new Set(m.job.old.map(x => x[0])), gid = Object.fromEntries(m.tabs.filter(t => !mine.has(t.sheetId)).map(t => [t.title, t.sheetId])); if (TABS.some(t => gid[t] === undefined)) bad('upgrade_order', 409);
   const rows = [['Attack Info', ATK, b.attack], ['Gear Info', GEAR, b.gear]].filter(x => Array.isArray(x[2]) && x[2].length);
   for (const [, cols, list] of rows) if (list.length > 40 || !list.every(r => Array.isArray(r) && r.length === cols.length && r.every(v => (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 1500)))) bad('bad_cells');
+  const own = Array.isArray(b.own) ? b.own : []; if (own.length > 40 || !own.every(x => Array.isArray(x) && typeof x[0] === 'string' && ['G', 'V', 'Y', 'AA', 'AD', 'AN'].includes(x[1]) && (typeof x[2] === 'number' ? Number.isFinite(x[2]) : typeof x[2] === 'string' && x[2].length <= 60))) bad('bad_cells');
   if (rows.length) {
     const j = await g(env, `${S(id)}/values:batchGet?${q(rows.map(([t]) => `'${t}'!B7:B201`))}`), req = [];
     rows.forEach(([t, cols, list], i) => { const now = Array.from({ length: 195 }, (_, r) => String(j.valueRanges[i].values?.[r]?.[0] ?? '').trim()), free = now.map((v, r) => (v ? 0 : r + 7)).filter(Boolean), low = new Set(now.map(v => v.toLowerCase())); for (const r of list) { if (low.has(String(r[0]).trim().toLowerCase())) continue; const row = free.shift(); if (!row) break; cols.forEach((c, k) => req.push({ updateCells: { rows: [{ values: [{ userEnteredValue: typeof r[k] === 'number' ? { numberValue: r[k] } : { stringValue: k ? r[k] : r[k].trim() } }] }], fields: 'userEnteredValue', start: { sheetId: gid[t], rowIndex: row - 1, columnIndex: colNum(c) - 1 } } })); } });
     await batch(env, id, req);
+  }
+  if (own.length) {
+    const now = ((await g(env, `${S(id)}/values/${encodeURIComponent("'Attack Info'!B7:B201")}`)).values || []).map(r => String(r[0] ?? '').trim().toLowerCase());
+    await batch(env, id, own.map(([name, c, v]) => [now.indexOf(name.trim().toLowerCase()), c, v]).filter(([i]) => i >= 0).map(([i, c, v]) => ({ updateCells: { rows: [{ values: [{ userEnteredValue: typeof v === 'number' ? { numberValue: v } : { stringValue: v } }] }], fields: 'userEnteredValue', start: { sheetId: gid['Attack Info'], rowIndex: i + 6, columnIndex: colNum(c) - 1 } } })));
   }
   if (b.changes?.length) { checkChanges(b.changes); await writeCells(env, id, b.changes); } return { ok: true };
 }
