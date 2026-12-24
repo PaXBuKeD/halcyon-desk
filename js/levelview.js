@@ -26,7 +26,7 @@ export function levelView(box, r, path, db) {
 
   function result() {
     if (!last) return ''; const ok = last.post.ok || last.sent;
-    return `<section class="link ${ok || last.post.code === 'test_file' ? 'okbox' : 'warn'}"><h2>✓ ${esc(s.name)} เป็น Level ${s.level} แล้ว</h2><p>HP สูงสุด ${last.was ?? '–'} → ${s.hp ?? '–'}</p>${postBox(last, r.char)}<p>พิมพ์ <code>!update</code> ให้ Avrae เพื่อดึงข้อมูลใหม่ แล้วเปิด Sheet ดูอีกครั้งว่าครบ</p></section>`;
+    return `<section class="link ${ok || last.post.code === 'test_file' ? 'okbox' : 'warn'}"><h2>✓ ${esc(s.name)} เป็น Level ${s.level} แล้ว</h2><p>HP สูงสุด ${last.was ?? '–'} → ${s.hp ?? '–'}</p>${last.should != null && s.hp != null && last.should !== s.hp ? `<p class="wrn">⚠ ตามกฎ HP สูงสุดควรเป็น ${last.should} แต่สูตรใน Sheet ได้ ${s.hp} ส่วนใหญ่เป็นเพราะ Sheet ทำสำเนาไว้ก่อนอัปเดตสูตร หรือได้ HP จากสิ่งที่สูตรไม่ได้นับ เช่น Boon of Fortitude แจ้ง DM ให้ช่วยตรวจ</p>` : ''}${postBox(last, r.char)}<p>พิมพ์ <code>!update</code> ให้ Avrae เพื่อดึงข้อมูลใหม่ แล้วเปิด Sheet ดูอีกครั้งว่าครบ</p></section>`;
   }
   function draw() {
     const y = scrollY, d = base.d, lvl = s.level || 0; dirty = !!st;
@@ -65,9 +65,9 @@ export function levelView(box, r, path, db) {
     dlg.querySelector('#sv').onclick = async ev => {
       if (busy) return; busy = true; const b = ev.target, label = b.textContent; b.disabled = true; b.textContent = 'กำลังบันทึก…';
       try {
-        const was = s.hp, n = await save(path, { kind: 'level', from: s.cls, changes: plan.changes, dt, picks: P, hpUp: plan.sum.hp - s.hp }); dirty = false; dlg.close();
+        const was = s.hp, should = plan.sum.hp, n = await save(path, { kind: 'level', from: s.cls, changes: plan.changes, dt, picks: P, hpUp: plan.sum.hp - s.hp }); dirty = false; dlg.close();
         if (!n.sheet) { box.innerHTML = SAVED; return; }
-        r = { ...r, sheet: n.sheet }; s = n.sheet; last = { post: n.post, was }; start(); draw(); scrollTo(0, 0);
+        r = { ...r, sheet: n.sheet }; s = n.sheet; last = { post: n.post, was, should }; start(); draw(); scrollTo(0, 0);
       } catch (e) { if (!e.code) console.error(e); dlg.querySelector('#se').textContent = e.message + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : '') + (e.code === 'network' ? ' ตรวจใน Sheet และ thread ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); b.disabled = e.code === 'changed'; b.textContent = label; } finally { busy = false; }
     };
   }

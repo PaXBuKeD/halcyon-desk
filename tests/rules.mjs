@@ -122,4 +122,8 @@ t('Sheet ที่ไม่ได้จดตัวเลือกไว้: เ
   assert.deepEqual(stateOf(db, S.read(T)).st.levels[2].fc.vestigeSpells, ['War Domain']);
   const T2 = S.fresh(hero('Warlock', 5, {}, x => { x.levels[2].subclass = 'Vestige'; })), s = S.read(T2), b = stateOf(db, s), up = addLevel(b.st, 'Warlock'), q = asksOf(db, s, b.st, b.d, up).asks.find(a => a.key === 'old.vestigeSpells'); assert(q.soft && q.items.length === 4 && q.items.every(i => i.sub)); q.set(['Light Domain']); const p = levelPlan(db, s, b.st, b.d, up); assert.deepEqual(p.stop, []); assert.equal(p.diff.filter(d => d.kind === 'Spell จาก Feature').length, 6);
 });
+t('Pact Magic: Level 11 ได้ 3 slot Level 17 ได้ 4 slot', () => assert.deepEqual([2, 10, 11, 17].map(n => R.derive(db, hero('Warlock', n)).pact), [{ count: 2, level: 1 }, { count: 2, level: 5 }, { count: 3, level: 5 }, { count: 4, level: 5 }]));
+t('Spell ที่มีแต่ในข้อความของ Feature: Skald, Occultist, Adventurer Talent', () => {
+  const got = st => R.derive(db, st).grants.flatMap(g => g.fixed || []); assert(got(hero('Bard', 3, {}, x => { x.levels[2].subclass = 'Skald'; })).includes('Vicious Mockery')); const o = R.derive(db, hero('Wizard', 14, {}, x => { x.levels[2].subclass = 'Occultist'; })).grants.find(g => g.fixed?.includes('Scrying')); assert(o && !o.toBook);
+});
 console.log(`ผ่านครบ ${n} ข้อ`);
