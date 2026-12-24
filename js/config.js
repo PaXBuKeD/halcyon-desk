@@ -1,5 +1,5 @@
 // ลิงก์ Cloudflare Worker (ไม่มี / ท้ายลิงก์) ว่างไว้ = โหมดทดลอง ใช้ตัวละครสมมติ
-const WORKER = '';
+const WORKER = 'https://halcyon-desk.momlalalove.workers.dev';
 const demo = typeof location !== 'undefined' && (location.protocol === 'file:' || new URLSearchParams(location.search).has('demo'));
 export const API_URL = demo ? '' : WORKER;
 export const LINKS = {
