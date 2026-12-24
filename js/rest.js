@@ -175,9 +175,14 @@ export function restPlan(db, sheet, m, p) {
   }
   return { changes, diff, warn: [...new Set(warn)], stop: [...new Set(stop)] };
 }
-function optionNote(db, name) { const o = db.campaign.otherOptions.find(x => norm(x.name) === norm(name)), f = o && db.optionalfeatures.find(x => x.name === o.name && x.source === o.source); return f ? `${o.type}\n\n${noteText(f.entries)}` : ''; }
-function choiceNote(db, c, v) {
-  const find = e => { if (Array.isArray(e)) { for (const x of e) { const r = find(x); if (r) return r; } return null; } if (e && typeof e === 'object') { if (e.name && norm(e.name) === norm(v)) return e.entries; return find(e.entries || e.items || []); } return null; };
-  for (const f of db.subclassFeature.values()) if (c.c.sc && f.subclassShortName === c.c.sc.shortName && f.className === c.c.cls && f.source === c.c.sc.source) { const t = find(f.entries); if (t) return `${c.label}\n\n${noteText(t)}`; }
-  return c.label;
+export function optionData(db, name) { const o = db.campaign.otherOptions.find(x => norm(x.name) === norm(name)); return o && db.optionalfeatures.find(x => x.name === o.name && x.source === o.source); }
+function optionNote(db, name) { const f = optionData(db, name); return f ? noteText(f.entries) : ''; }
+/** คำอธิบายของตัวเลือกจากข้อความใน Subclass Feature (null = ไม่มีหัวข้อชื่อนี้) */
+export function choiceEntries(db, c, v) {
+  const find = e => { if (Array.isArray(e)) { for (const x of e) { const r = find(x); if (r) return r; } return null; } if (e && typeof e === 'object') { if (e.name && norm(e.name) === norm(v)) return e.entries || (e.entry ? [e.entry] : null); return find(e.entries || e.items || []); } return null; };
+  for (const f of db.subclassFeature.values()) if (c.c.sc && f.subclassShortName === c.c.sc.shortName && f.className === c.c.cls && f.source === c.c.sc.source) { const t = find(f.entries); if (t) return t; }
+  return null;
 }
+/** Spell ที่เปลี่ยนตามตัวเลือก */
+export const choiceSpells = (db, c, v) => (c.id === 'landType' ? landSpells(db, c.c.sc, v, c.c.level).map(s => s.name) : c.id === 'deadThree' ? [DEAD3[v]] : []);
+const choiceNote = (db, c, v) => { const t = choiceEntries(db, c, v); return c.label + (t ? '\n\n' + noteText(t) : ''); };

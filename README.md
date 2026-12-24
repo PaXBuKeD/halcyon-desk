@@ -63,6 +63,8 @@
 - ตำแหน่งช่องใน Sheet: `js/sheet21.js` ที่เดียว / แยกรุ่นด้วยข้อความในช่อง `v2.1!AR59` แก้หรือลบข้อความนั้นในต้นฉบับไม่ได้
 - `writeCells` ใน `worker/google.js` อ่านค่าปัจจุบันก่อนเขียนทุกครั้ง ถ้าค่าไม่ตรงกับที่หน้าเว็บเห็น หรือช่องนั้นเป็นสูตร จะไม่เขียนเลยสักช่อง
 - กฎ Rest: `js/rest.js` หน้าจอ: `js/restview.js` ช่องที่ Rest แตะได้อยู่ที่ `REST` ใน `worker/worker.js`
+- หน้าต่างเลือก: `js/picker.js` (หน้าจอ) และ `js/items.js` (ตัวกรองกับคำอธิบายของแต่ละชนิด)
+- เพิ่มไฟล์ใหม่ใน `js/` ต้องเพิ่มใน importmap ของ `index.html` ด้วย และรัน `node scripts/version.mjs` ทุกครั้งก่อนอัป
 - `js/rules/` คัดลอกมาจาก Character Builder ห้ามแก้ด้วยมือ (ยกเว้น `config.js`) แก้กฎหรือ `campaign.json` ฝั่ง Builder แล้วรัน `node scripts/sync_rules.mjs <โฟลเดอร์ Builder>`
 - Spell ที่ได้จาก Feature และเตรียมไว้ตลอดดูจากพื้นเทา #d9d9d9 ที่ Character Builder ลงไว้ ถ้าผู้เล่นเปลี่ยนสีช่องเอง เว็บจะนับเป็น Spell ที่เตรียมเอง
 - ทดสอบกฎกับข้อมูลหนังสือจริง: `node tests/rules.mjs` (ต้องต่ออินเทอร์เน็ต)
