@@ -1,0 +1,88 @@
+/**
+ * Halcyon Desk — ระบบหลังบ้าน (Cloudflare Worker) วิธีติดตั้งอยู่ใน README.md
+ * Secret : DISCORD_CLIENT_SECRET, SESSION_SECRET, NOTION_TOKEN, GOOGLE_KEY
+ * ตัวแปร : SITE_URL, GUILD_ID, DISCORD_CLIENT_ID, DM_ROLE_ID, REGISTRY_DB (อยู่ใน wrangler.toml)
+ * ขั้นที่ 1: อ่านอย่างเดียว ที่เขียนได้มีแค่ปุ่มทดสอบของ DM ซึ่งใช้ได้เฉพาะไฟล์ที่ชื่อมีคำว่า TEST
+ */
+import { Err, bad } from './err.js';
+import { login, callback, verify, sign } from './auth.js';
+import { registry, forget } from './registry.js';
+import { readTabs, fileInfo, writeCells, readCell, keyOf } from './google.js';
+import { parseSheet, sheetId } from '../js/sheet21.js';
+
+/** ส่งออกไปหน้าเว็บโดยไม่มี Discord ID */
+const pub = (r, user, rows) => {
+  // Sheet เดียวกันอยู่ในแถวของคนอื่นด้วย = ยังบอกไม่ได้ว่าใครเป็นเจ้าของ ห้ามเขียน
+  const clash = !!r.sheet && rows.some(o => o !== r && o.sheet === r.sheet && o.uid !== r.uid), mine = !!r.uid && r.uid === user.uid;
+  return { thread: r.thread, name: r.name, player: r.player, cls: r.cls, type: r.type, status: r.status, link: r.sheet ? r.link : '', threadUrl: r.threadUrl, img: /^https:/.test(r.img) ? r.img : '', mine, clash, can: (mine || !!user.dm) && !clash };
+};
+
+async function character(env, user, thread, fresh) {
+  const rows = await registry(env, fresh), row = rows.find(r => r.thread === thread);
+  if (!row) bad('no_char', 404);
+  const char = pub(row, user, rows), out = { char, bot: keyOf(env).client_email, sheet: null, editor: false, problem: '' };
+  if (row.type === 'D&D Beyond') return { ...out, problem: 'beyond' };
+  if (!row.sheet) return { ...out, problem: 'no_link' };
+  try { out.sheet = parseSheet(await readTabs(env, row.sheet)); if (!out.sheet) out.problem = 'not_21'; else out.editor = (await fileInfo(env, row.sheet)).editor; } catch (e) {
+    if (!(e instanceof Err) || !['sheet_private', 'sheet_gone', 'not_21'].includes(e.code)) throw e;
+    if (!out.sheet) out.problem = e.code; // อ่านได้แต่ดูสิทธิ์ไม่ได้ = ยังไม่ได้แชร์ให้บอท
+  }
+  return out;
+}
+
+/** DM ตรวจว่าต่อครบทุกระบบ */
+async function setup(env) {
+  const one = async f => { try { return { ok: true, note: await f() }; } catch (e) { return { ok: false, code: e.code || 'server' }; } };
+  const TEMPLATE = '1BovEnx3LzxSikurexhgv2w6vnf82ww7dCgHxR1YVC6s';
+  return {
+    notion: await one(async () => { const r = await registry(env, true); return `${r.length} แถว เป็น GSheet 2.1 ${r.filter(x => x.type === 'GSheet 2.1').length} แถว`; }),
+    key: await one(async () => keyOf(env).client_email),
+    sheets: await one(async () => (parseSheet(await readTabs(env, TEMPLATE)) ? 'อ่าน Sheet ต้นฉบับได้' : bad('not_21'))),
+    drive: await one(async () => (await fileInfo(env, TEMPLATE)).name),
+  };
+}
+/** ทดสอบเขียนกับไฟล์สำเนา: DT +1 อ่านกลับ แล้วคืนค่าเดิม */
+async function testWrite(env, user, link) {
+  if (!user.dm) bad('forbidden', 403);
+  const id = sheetId(link) || bad('bad_link'), f = await fileInfo(env, id);
+  if (!/\bTEST\b/.test(f.name)) bad('not_test', 409);
+  if (!f.editor) bad('not_editor', 409);
+  if (!parseSheet(await readTabs(env, id))) bad('not_21', 409);
+  const cell = 'v2.1!AE7', was = await readCell(env, id, cell), next = (Number(was) || 0) + 1;
+  await writeCells(env, id, [{ cell, from: was, to: next }]);
+  const got = await readCell(env, id, cell);
+  await writeCells(env, id, [{ cell, from: got, to: was }]);
+  if (Number(got) !== next || String(await readCell(env, id, cell)) !== String(was)) bad('test_failed', 502);
+  return { ok: true, name: f.name, was, next };
+}
+
+async function route(req, env, u, user) {
+  const p = u.pathname.split('/').filter(Boolean);
+  if (p[0] === 'me') return { user: user ? { name: user.name, avatar: user.avatar, dm: !!user.dm } : null };
+  if (!user) bad('login', 401);
+  if (req.method === 'GET' && p[0] === 'chars' && !p[1]) { const rows = await registry(env); return { list: rows.filter(r => r.thread).map(r => pub(r, user, rows)) }; }
+  if (req.method === 'GET' && p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && !p[2]) return character(env, user, p[1], u.searchParams.has('fresh'));
+  if (req.method === 'GET' && p[0] === 'setup') return user.dm ? setup(env) : bad('forbidden', 403);
+  if (req.method === 'POST' && p[0] === 'test-write') {
+    const t = await req.text(); let b = {}; if (t.length > 2000) bad('too_big', 413);
+    try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
+    return testWrite(env, user, b.link);
+  }
+  return bad('not_found', 404);
+}
+
+async function handle(req, env) {
+  const u = new URL(req.url), cors = { 'Access-Control-Allow-Origin': new URL(env.SITE_URL).origin, Vary: 'Origin' };
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...cors, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
+  if (u.pathname === '/auth/login') return login(env, u);
+  if (u.pathname === '/auth/callback') return callback(req, env, u);
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+  try {
+    const a = /^Bearer (.+)$/.exec(req.headers.get('Authorization') || '');
+    return json(await route(req, env, u, a ? await verify(a[1], env.SESSION_SECRET, 'session') : null));
+  } catch (e) {
+    if (e instanceof Err) return json({ error: e.code, ...(e.more || {}) }, e.status);
+    console.error(e && e.stack); return json({ error: 'server' }, 500);
+  }
+}
+export default { fetch: handle, _sign: sign, _forget: forget };

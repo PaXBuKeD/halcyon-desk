@@ -1,0 +1,64 @@
+// แผนที่ช่องของ Halcyon Chronicle GSheet 2.1 (campaign) ใช้ทั้งใน Worker หน้าเว็บ และเทสต์
+// แก้ตำแหน่งช่องที่ไฟล์นี้ไฟล์เดียว
+
+/** ลายเซ็นของ 2.1: ชีทรุ่นอื่น (Config, Engine, v3, v4, ต้นฉบับ Avrae) ไม่มีข้อความนี้ */
+export const SIGN = { cell: 'AR59', starts: '▽ web:' };
+export const RANGES = ['v2.1!A1:AS178', 'Additional!A1:AS81', 'Inventory!A1:AM78'];
+
+const ABIL = [['STR', 15, 13], ['DEX', 20, 18], ['CON', 25, 23], ['INT', 30, 28], ['WIS', 35, 33], ['CHA', 40, 38]];
+const SLOT = { 1: 'AK101', 2: 'E107', 3: 'AK113', 4: 'E119', 5: 'AK124', 6: 'E129', 7: 'AK134', 8: 'E138', 9: 'AK142' };
+const CMW = [['C', 'D'], ['M', 'N'], ['W', 'X']], MWA = [['M', 'N'], ['W', 'X'], ['AG', 'AH']];
+/** [แถวแรก, แถวสุดท้าย, คู่คอลัมน์ช่องเตรียมกับชื่อ] / แท็บ Additional ใช้คอลัมน์เดียวกัน แถวลบ 79 */
+export const SPELLS = { 0: [96, 98, MWA], 1: [100, 104, CMW], 2: [106, 110, MWA], 3: [112, 116, CMW], 4: [118, 121, MWA], 5: [123, 126, CMW], 6: [128, 131, MWA], 7: [133, 135, CMW], 8: [137, 139, MWA], 9: [141, 143, CMW] };
+export const EXTRA = 79;
+const MONEY = { cp: 'D3', sp: 'D6', ep: 'D9', gp: 'D12', pp: 'D15' };
+const BAGS = [['I', 'J', 'R', 'U'], ['Z', 'AA', 'AI', 'AL']];
+
+export const colNum = s => [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+export const at = (rows, a1) => { const m = /^([A-Z]+)(\d+)$/.exec(a1); const v = rows?.[m[2] - 1]?.[colNum(m[1]) - 1]; return v == null ? '' : v; };
+const txt = v => String(v).trim();
+const num = v => { if (typeof v === 'number') return v; const n = Number(txt(v).replace(/,/g, '')); return txt(v) !== '' && Number.isFinite(n) ? n : null; };
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+
+export const is21 = main => txt(at(main, SIGN.cell)).startsWith(SIGN.starts);
+
+/** tabs = { 'v2.1': แถว, Additional: แถว, Inventory: แถว } → ข้อมูลตัวละคร (null = ไม่ใช่ 2.1) */
+export function parseSheet(tabs) {
+  const m = tabs['v2.1'] || [], x = tabs.Additional || [], inv = tabs.Inventory || [];
+  if (!is21(m)) return null;
+  const T = a => txt(at(m, a)), N = a => num(at(m, a)), list = (c, a, b) => range(a, b).map(r => T(c + r)).filter(Boolean);
+
+  const spells = [];
+  for (const [lv, [a, b, cols]] of Object.entries(SPELLS)) {
+    for (const [tab, rows, off] of [['v2.1', m, 0], ['Additional', x, EXTRA]]) for (const [bub, name] of cols) for (const r of range(a - off, b - off)) {
+      const n = txt(at(rows, name + r)); if (!n) continue;
+      spells.push({ lv: +lv, name: n, on: +lv === 0 || !['', '0', 'false'].includes(txt(at(rows, bub + r)).toLowerCase()), tab, cell: name + r, box: bub + r });
+    }
+  }
+  const groups = [];
+  for (const c of ['C', 'P', 'AC']) for (const f of list(c, 59, 84)) {
+    // หัวหมวดที่ Character Builder เขียนเป็นตัวพิมพ์ใหญ่ทั้งบรรทัด
+    if (/[A-Z]{3}/.test(f) && f === f.toUpperCase()) groups.push({ head: f, items: [] });
+    else { if (!groups.length) groups.push({ head: '', items: [] }); groups[groups.length - 1].items.push(f); }
+  }
+  const items = [];
+  for (const [q, n, c, w] of BAGS) for (const r of range(3, 76)) {
+    const name = txt(at(inv, n + r)); if (!name) continue;
+    items.push({ name, qty: num(at(inv, q + r)) ?? 1, cost: at(inv, c + r), weight: num(at(inv, w + r)), row: r, col: n });
+  }
+  return {
+    name: T('C6'), cls: T('T5'), species: T('T7'), background: T('AJ11'), alignment: T('AJ28'), level: N('AL6'), dt: N('AE7'), dtRaw: T('AE7'),
+    img: /^https:\/\//.test(T('C176')) ? T('C176') : '',
+    pb: N('H14'), ac: N('R12'), init: T('V12'), speed: T('Z12'), hp: N('U16'), passive: N('C45'),
+    abilities: ABIL.map(([k, s, mod], i) => ({ k, score: N('C' + s), mod: N('C' + mod), save: N('I' + (17 + i)), prof: T('H' + (17 + i)) === '1' })),
+    skills: range(25, 42).map(r => ({ name: T('J' + r), v: N('I' + r), prof: T('H' + r).toLowerCase() })).filter(s => s.name),
+    attacks: range(32, 36).map(r => ({ name: T('R' + r), hit: T('Y' + r), dmg: T('AC' + r) })).filter(a => a.name),
+    mastery: list('R', 37, 42), gear: list('AC', 45, 56), langs: list('R', 45, 56),
+    casting: T('C91') ? { cls: T('C91'), ability: T('U91'), dc: N('AB91'), atk: T('AI91') } : null,
+    slots: Object.entries(SLOT).map(([lv, c]) => ({ lv: +lv, n: N(c) || 0 })).filter(s => s.n),
+    spells, features: groups, items, money: Object.fromEntries(Object.entries(MONEY).map(([k, c]) => [k, num(at(inv, c)) || 0])),
+  };
+}
+
+/** ID ไฟล์จากลิงก์ Google Sheets */
+export const sheetId = v => (/^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]{20,})/.exec(String(v || '').trim()) || [])[1] || '';

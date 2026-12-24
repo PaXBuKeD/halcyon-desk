@@ -1,0 +1,13 @@
+# ตั้งค่า Cloudflare Worker (ไม่มีรหัสลับในไฟล์นี้ รหัสลับใส่ที่หน้า Worker → Settings → Variables and Secrets)
+name = "halcyon-desk"
+main = "worker/worker.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+keep_vars = true
+
+[vars]
+SITE_URL = "https://paxbuked.github.io/halcyon-desk/"
+GUILD_ID = "1544425759861375116"
+DISCORD_CLIENT_ID = "1580537067199537214"
+DM_ROLE_ID = "1571772077281906708"
+REGISTRY_DB = "432924cae7f88120bd23dde87120df55" # ทะเบียนตัวละครใน Notion

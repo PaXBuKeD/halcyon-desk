@@ -1,0 +1,27 @@
+// ทะเบียนตัวละครใน Notion (อ่านอย่างเดียว) / secret: NOTION_TOKEN
+import { bad } from './err.js';
+import { sheetId } from '../js/sheet21.js';
+
+const plain = p => (p?.title || p?.rich_text || []).map(t => t.plain_text).join('').trim();
+export const threadId = v => (/^https:\/\/(?:\w+\.)?discord(?:app)?\.com\/channels\/\d+\/(\d{15,22})/.exec(v || '') || [])[1] || '';
+export const rowOf = p => ({
+  name: plain(p['ชื่อตัวละคร']), player: plain(p['ผู้เล่น']), uid: plain(p['Discord ID']), cls: plain(p['Class / Level']),
+  type: p['ประเภท Sheet']?.select?.name || '', status: p['สถานะ']?.select?.name || '', link: p['ลิงก์ Sheet']?.url || '',
+  sheet: sheetId(p['ลิงก์ Sheet']?.url), thread: threadId(p['Thread']?.url), threadUrl: p['Thread']?.url || '', img: p['ภาพการ์ด']?.url || '',
+});
+let cache = null;
+export async function registry(env, fresh) {
+  if (!fresh && cache && cache.until > Date.now()) return cache.rows;
+  const rows = []; let cursor;
+  do {
+    const r = await fetch(`https://api.notion.com/v1/databases/${env.REGISTRY_DB}/query`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }),
+    });
+    if (!r.ok) { console.error('notion ' + r.status + ' ' + (await r.text()).slice(0, 200)); bad('notion', 503); }
+    const j = await r.json(); rows.push(...j.results.map(x => rowOf(x.properties))); cursor = j.has_more ? j.next_cursor : null;
+  } while (cursor);
+  cache = { rows, until: Date.now() + 30e3 };
+  return rows;
+}
+export const forget = () => { cache = null; };

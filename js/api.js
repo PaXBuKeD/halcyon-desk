@@ -1,0 +1,40 @@
+import { API_URL } from './config.js';
+export const DEMO = !API_URL;
+const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* เบราว์เซอร์ไม่ให้เก็บ */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* */ } } };
+export const MSG = {
+  login: 'เข้าสู่ระบบก่อน', forbidden: 'ส่วนนี้ใช้ได้เฉพาะ DM', no_char: 'ไม่พบตัวละครนี้ในทะเบียน ถ้าเพิ่งเปิด thread ให้แจ้ง DM', notion: 'อ่านทะเบียนตัวละครไม่ได้ (NOTION_TOKEN หรือการเชื่อมกับฐานข้อมูล)',
+  google_key: 'กุญแจของบัญชีบอทใช้ไม่ได้ (GOOGLE_KEY)', google_api: 'ยังไม่ได้เปิด Google Sheets API หรือ Google Drive API', google_busy: 'มีคนใช้พร้อมกันเยอะ รอ 1 นาทีแล้วลองใหม่', google: 'Google ตอบกลับผิดปกติ ลองใหม่อีกครั้ง',
+  sheet_private: 'บัญชีบอทเปิด Sheet นี้ไม่ได้', sheet_gone: 'ไม่พบไฟล์ Sheet', not_21: 'ไฟล์นี้ไม่ใช่ GSheet 2.1 ของแคมเปญ', bad_link: 'ลิงก์ Google Sheets ไม่ถูกต้อง',
+  not_test: 'ชื่อไฟล์ต้องมีคำว่า TEST กันเขียนโดนชีทจริง', not_editor: 'ยังไม่ได้แชร์ไฟล์ให้บัญชีบอทเป็น Editor', formula: 'ช่อง DOWNTIME มีสูตรอยู่ จึงไม่เขียนทับ', changed: 'มีคนแก้ Sheet ระหว่างทดสอบ ลองใหม่', test_failed: 'เขียนแล้วอ่านกลับไม่ตรง ตรวจช่อง DOWNTIME ของไฟล์ทดสอบ',
+};
+export class ApiError extends Error { constructor(code) { super(MSG[code] || 'เชื่อมต่อระบบไม่ได้ ลองใหม่อีกครั้ง'); this.code = code; } }
+async function demoCall(path) {
+  const [{ DEMO: D, TABS }, { parseSheet }] = await Promise.all([import('./sample.js'), import('./sheet21.js')]), t = path.split(/[/?]/)[2];
+  if (path === '/me') return { user: { name: 'ผู้เล่น A', avatar: '', dm: false } };
+  if (path === '/chars') return D;
+  const char = D.list.find(c => c.thread === t); if (!char) throw new ApiError('no_char');
+  if (char.type !== 'GSheet 2.1') return { char, bot: 'tally@example.iam.gserviceaccount.com', sheet: null, editor: false, problem: 'not_21' };
+  const sheet = parseSheet(TABS()); if (t !== D.list[0].thread) Object.assign(sheet, { name: char.name, cls: char.cls });
+  return { char, bot: 'tally@example.iam.gserviceaccount.com', sheet, editor: t === D.list[0].thread, problem: '' };
+}
+export async function call(method, path, body) {
+  if (DEMO) return demoCall(path);
+  const h = {}, t = ls.get('hd_token'); if (t) h.Authorization = 'Bearer ' + t; if (body) h['Content-Type'] = 'application/json';
+  let r, j; try { r = await fetch(API_URL + path, { method, headers: h, body: body && JSON.stringify(body) }); j = await r.json(); } catch { throw new ApiError('network'); }
+  if (!r.ok) { if (j.error === 'login') ls.del('hd_token'); throw new ApiError(j.error); }
+  return j;
+}
+export function login() {
+  const n = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  try { sessionStorage.setItem('hd_n', n); sessionStorage.setItem('hd_back', location.hash); } catch { /* */ }
+  location.href = `${API_URL}/auth/login?n=${n}`;
+}
+export function logout() { ls.del('hd_token'); location.hash = '#/'; location.reload(); }
+/** รับผลล็อกอินที่กลับมาหลัง # แล้วพากลับไปหน้าตัวละครที่กดมาจากการ์ด */
+export function takeLogin() {
+  const q = new URLSearchParams(location.hash.slice(1)), err = q.get('err'), token = q.get('token'); if (!err && !token) return '';
+  let n = '', back = ''; try { n = sessionStorage.getItem('hd_n'); back = sessionStorage.getItem('hd_back') || ''; sessionStorage.removeItem('hd_n'); } catch { /* */ }
+  history.replaceState(null, '', location.pathname + (back.startsWith('#/') ? back : '#/'));
+  if (token && n && q.get('n') === n) { ls.set('hd_token', token); return ''; }
+  return { not_member: 'บัญชี Discord นี้ยังไม่ได้อยู่ในเซิร์ฟเวอร์ Halcyon', cancel: 'ยกเลิกการเข้าสู่ระบบแล้ว' }[err] || 'เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง';
+}

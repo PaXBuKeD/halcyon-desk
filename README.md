@@ -1,0 +1,63 @@
+# Halcyon Desk
+
+เว็บจัดการตัวละครระหว่างเล่นของ The Halcyon Chronicles แยกจาก Character Builder ทั้งหมด
+
+ช่วง Beta: ใช้หรือไม่ใช้ก็ได้ ตัวละครที่ใช้ Sheet รุ่นเก่าเล่นต่อด้วย Sheet เดิมได้ตามปกติ
+
+ตอนนี้อยู่**ขั้นที่ 1: อ่านอย่างเดียว** ล็อกอินด้วย Discord เปิดตัวละครจากทะเบียน และอ่าน GSheet 2.1 ผ่านบัญชีบอทของ Google จุดเดียวที่เขียน Sheet ได้คือปุ่มทดสอบของ DM ซึ่งใช้ได้เฉพาะไฟล์ที่ชื่อมีคำว่า TEST
+
+- เปิด `?demo` ท้ายลิงก์เพื่อดูด้วยตัวละครสมมติ ไม่ต้องล็อกอิน
+- ลิงก์ตรงของตัวละคร: `https://paxbuked.github.io/halcyon-desk/#/c/<ID ของ thread>`
+
+**ห้ามใส่รหัสลับลงในไฟล์ใด ๆ ของ repo นี้**
+
+---
+
+## ส่วน A: สร้างบัญชีบอทของ Google (ทำครั้งเดียว ประมาณ 10 นาที)
+
+ใช้ Google account ของคุณเอง ไม่ต้องผูกบัตรเครดิต ชื่อปุ่มบนหน้าจริงอาจเปลี่ยนไปบ้าง
+
+1. เปิด https://console.cloud.google.com/projectcreate ตั้งชื่อ `halcyon-desk` แล้วกด **Create** ดูแถบบนสุดให้แน่ใจว่าเลือกโปรเจกต์นี้อยู่
+2. เปิดใช้ 2 อย่าง กดลิงก์แล้วกด **Enable**
+   - https://console.cloud.google.com/apis/library/sheets.googleapis.com
+   - https://console.cloud.google.com/apis/library/drive.googleapis.com
+3. เปิด https://console.cloud.google.com/iam-admin/serviceaccounts กด **Create service account** ตั้งชื่อ `tally` แล้วกด **Create and continue** ขั้นที่ถามเรื่อง Role ให้**ข้ามไป ไม่ต้องเลือก** แล้วกด **Done**
+4. กดที่อีเมลของบัญชีที่เพิ่งสร้าง (ลงท้ายด้วย `.iam.gserviceaccount.com`) → แท็บ **Keys** → **Add key** → **Create new key** → **JSON** → **Create** เครื่องจะดาวน์โหลดไฟล์ .json มา 1 ไฟล์
+5. ไฟล์นี้คือกุญแจ ใครได้ไปจะแก้ Sheet ทุกไฟล์ที่แชร์ให้บอทได้ **ห้ามส่งในแชท Discord หรือ GitHub**
+
+ถ้าข้อ 4 ขึ้นว่า *Service account key creation is disabled* ให้หยุดแล้วแจ้งข้อความนั้น ยังมีทางอื่น
+
+## ส่วน B: Worker (Cloudflare)
+
+1. Workers & Pages → Create → เลือก repo `halcyon-desk` ช่อง Build command **เว้นว่าง** แล้ว Deploy (ถ้าไม่เห็น repo ต้องเพิ่มสิทธิ์ให้แอป Cloudflare ใน GitHub ก่อน) ค่าที่ไม่ลับอยู่ใน `wrangler.toml` แล้ว
+2. หน้า Worker → Settings → Variables and Secrets เพิ่ม 4 ค่า ชนิด **Secret**
+
+| ชื่อ | ค่า |
+|---|---|
+| `DISCORD_CLIENT_SECRET` | ค่าเดียวกับของ Worker `halcyon-bastion` (Cloudflare ไม่แสดงค่าเดิมให้ดู ถ้าไม่ได้จดไว้ ดูข้อควรระวังด้านล่าง) |
+| `SESSION_SECRET` | ข้อความสุ่มใหม่ 40 ตัวอักษรขึ้นไป ไม่ต้องใช้ซ้ำกับเว็บอื่น |
+| `NOTION_TOKEN` | ค่าเดียวกับ `NOTION_TOKEN` ใน Script properties ของ Tally |
+| `GOOGLE_KEY` | เปิดไฟล์ .json จากส่วน A ด้วย Notepad คัดลอก**ทั้งหมด**มาวาง |
+
+**ข้อควรระวัง:** ถ้ากด Reset Secret ใน Discord ค่าเก่าจะใช้ไม่ได้ทันที ต้องนำค่าใหม่ไปใส่ใน Worker `halcyon-bastion` ด้วย ไม่อย่างนั้นเว็บ Bastion จะล็อกอินไม่ได้
+
+3. วาง `GOOGLE_KEY` เสร็จแล้ว ลบไฟล์ .json ออกจากเครื่องได้ ถ้าต้องใช้อีกให้สร้างกุญแจใหม่
+
+## ส่วน C: เชื่อมให้ครบ
+
+1. Discord Developer Portal → แอป Tally → OAuth2 → Redirects → เพิ่ม `https://<ลิงก์ Worker>/auth/callback` ของเดิมห้ามลบ
+2. GitHub → Settings → Pages → Deploy from a branch → `main` / `(root)`
+3. ใส่ลิงก์ Worker ใน `js/config.js` ช่อง `WORKER` (ไม่มี `/` ท้าย)
+
+## ส่วน D: ตรวจว่าใช้ได้
+
+1. เข้าเว็บ ล็อกอินด้วยบัญชีที่มี role Halcyon DM กด **ตรวจระบบ** ต้องขึ้น ✓ ครบ 4 ข้อ
+2. ทำสำเนา Sheet 2.1 สักไฟล์ ตั้งชื่อให้มีคำว่า `TEST` แชร์ให้อีเมลของบอทเป็น Editor
+3. วางลิงก์ในช่อง **ทดสอบเขียน** ถ้าขึ้น ✓ แปลว่าบอทเขียน Sheet ได้จริง
+
+---
+
+## สำหรับแก้โค้ด
+- ตำแหน่งช่องใน Sheet: `js/sheet21.js` ที่เดียว / แยกรุ่นด้วยข้อความในช่อง `v2.1!AR59` แก้หรือลบข้อความนั้นในต้นฉบับไม่ได้
+- `writeCells` ใน `worker/google.js` อ่านค่าปัจจุบันก่อนเขียนทุกครั้ง ถ้าค่าไม่ตรงกับที่หน้าเว็บเห็น หรือช่องนั้นเป็นสูตร จะไม่เขียนเลยสักช่อง
+- ทดสอบ: `node tests/run.mjs` (Node 22 ขึ้นไป) / เปิดดูในเครื่อง: `python3 -m http.server` แล้วเข้า `http://localhost:8000`
