@@ -79,6 +79,7 @@ t('Item มาจากหนังสือที่แคมเปญใช้
 // บั๊กที่พบตอนทดสอบกับ Google Sheets จริง
 import { stateOf, addLevel, levelPlan, markAlways } from '../js/levelup.js';
 import { makeSim } from './sim.mjs';
+import { asksOf } from '../js/levelasks.js';
 import * as R from '../js/rules/rules.js';
 import { featureNotes } from '../js/rules/sheet.js';
 import { build21Payload } from '../js/rules/sheet21.js';
@@ -107,5 +108,18 @@ t('Sheet ที่กรอกเอง: Spell เตรียมไว้ตล
   for (const [k, v] of Object.entries(V)) setCell(T, 'v2.1!' + k, v); R.SKILLS.forEach((k, i) => setCell(T, 'v2.1!J' + (25 + i), k.name));
   const raw = { ...parseSheet(T, new Set()), notes: {} }, b = stateOf(db, raw), s = markAlways(raw, b.always), m = restModel(db, s); assert.deepEqual([[...startPick(m).on], m.spells.limit, m.spells.always.length], [['curewounds'], 6, 6]); assert.deepEqual(b.st.prepared, { Artificer: ['Cure Wounds'] });
   const q = levelPlan(db, raw, b.st, b.d, addLevel(b.st, 'Artificer')), feat = q.changes.filter(c => /^v2.1!(C|P|AC)(59|[678]\d)$/.test(c.cell)); assert.deepEqual(q.stop, []); assert.deepEqual(feat.map(c => [c.cell, c.from]), [['v2.1!P81', '']]); assert(!q.diff.some(x => x.kind === 'Skill')); assert.equal(q.changes.filter(c => c.fill === 'grey').length, 12);
+});
+t('รายชื่อ Spell ตามตัวเลือก: Vestige ได้ Spell ตาม Domain, Harvest เปลี่ยน aspect ตอน Rest ได้, Cantrip แบบ "อย่างใดอย่างหนึ่ง" ให้เลือก 1 บท', () => {
+  const names = st => R.derive(db, st).grants.flatMap(g => g.fixed || []).map(norm), at3 = (cls, sub, lv, fc) => hero(cls, lv, {}, x => { x.levels[2].subclass = sub; if (fc) x.levels[2].fc = fc; });
+  assert(names(at3('Warlock', 'Vestige', 5, { vestigeSpells: ['War Domain'] })).includes('spiritguardians')); assert(!names(at3('Warlock', 'Vestige', 5)).includes('spiritguardians'));
+  for (const [cls, sub, n] of [['Barbarian', 'Giant', 2], ['Fighter', 'Arcane Archer', 2]]) { const g = R.derive(db, at3(cls, sub, 3)).grants.filter(x => x.owner === cls); assert.deepEqual([g.length, g[0].options.length, g[0].count], [1, n, 1]); }
+  const e = hero('Fighter', 1); e.species.sheet = db.campaign.species.find(x => /Astral Elf/.test(x.sheet)).sheet; assert.deepEqual(R.derive(db, e).grants.filter(g => g.id.startsWith('species')).map(g => g.options?.length), [3]);
+  const S = makeSim(db, 1), T = S.fresh(at3('Cleric', 'Harvest', 5, { harvestAspect: ['Sowing'] })), s = S.read(T), m = restModel(db, s), p = startPick(m), k = m.choices.findIndex(c => c.id === 'harvestAspect'); assert.equal(p.choice[k], 'Sowing'); p.choice[k] = 'Reaping'; p.rest = 'short'; const x = restPlan(db, s, m, p); assert.deepEqual([x.stop, x.warn], [[], []]); S.write(T, x.changes); const s2 = S.read(T), has = n => s2.spells.find(q => q.name === n);
+  assert(has('Hold Person').always && has('Culling Sickle').always && has('Chill Touch') && !has('Goodberry') && !has('Druidcraft')); assert(s2.lines.some(l => l.text === 'Harvest Aspect: Reaping'));
+});
+t('Sheet ที่ไม่ได้จดตัวเลือกไว้: เดาจาก Spell ที่มี ไม่พอเดาก็ถาม แล้วเพิ่ม Spell ให้ครบ', () => {
+  const S = makeSim(db, 1), st = hero('Warlock', 5, {}, x => { x.levels[2].subclass = 'Vestige'; x.levels[2].fc = { vestigeSpells: ['War Domain'] }; }), T = S.fresh(st), at = S.read(T).lines.find(l => /^Vestige Spells: /.test(l.text)); setCell(T.tabs, 'v2.1!' + at.cell, '');
+  assert.deepEqual(stateOf(db, S.read(T)).st.levels[2].fc.vestigeSpells, ['War Domain']);
+  const T2 = S.fresh(hero('Warlock', 5, {}, x => { x.levels[2].subclass = 'Vestige'; })), s = S.read(T2), b = stateOf(db, s), up = addLevel(b.st, 'Warlock'), q = asksOf(db, s, b.st, b.d, up).asks.find(a => a.key === 'old.vestigeSpells'); assert(q.soft && q.items.length === 4 && q.items.every(i => i.sub)); q.set(['Light Domain']); const p = levelPlan(db, s, b.st, b.d, up); assert.deepEqual(p.stop, []); assert.equal(p.diff.filter(d => d.kind === 'Spell จาก Feature').length, 6);
 });
 console.log(`ผ่านครบ ${n} ข้อ`);

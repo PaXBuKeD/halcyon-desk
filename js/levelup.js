@@ -1,7 +1,7 @@
 // อัปเวล: อ่าน Sheet กลับเป็นข้อมูลตัวละครของ Character Builder เพิ่ม 1 Level แล้วเขียนเฉพาะส่วนที่ต่างลง Sheet (ไม่แตะหน้าเว็บ เทสต์ใน Node ได้)
 import { norm, spellFilter } from './rules/data.js';
 import * as R from './rules/rules.js';
-import { choicesAt, choiceOptions, lineOf } from './rules/featurechoices.js';
+import { choicesAt, choiceOptions, lineOf, optionSpells } from './rules/featurechoices.js';
 import { featureGroups, layoutFeatures } from './rules/sheetv4.js';
 import { build21Payload } from './rules/sheet21.js';
 import { featureNotes, classString } from './rules/sheet.js';
@@ -29,6 +29,7 @@ export function optionPool(db, o) {
 }
 export const optionBook = (db, o) => db.optionalfeatures.find(x => x.name === o.name && x.source === o.source);
 
+export const listChoice = def => !!def.spellOption || def.id === 'landType';
 /** Sheet → ข้อมูลตัวละคร (st) ที่ engine ของ Builder ใช้ สิ่งที่ Sheet ไม่ได้จดไว้ปล่อยว่าง เพราะใช้แค่เทียบก่อนกับหลังอัป */
 export function stateOf(db, s) {
   const st = R.newCharacter(), warn = [], cls = parseClasses(db, s.cls, s.level), lines = s.lines, has = new Set(lines.map(l => norm(l.text)));
@@ -73,6 +74,14 @@ export function stateOf(db, s) {
     if (list.length) row.lv.options = { ...row.lv.options, [o.name]: [...(row.lv.options?.[o.name] || []), ...list] };
   }
 
+  // ---- ตัวเลือกที่กำหนดรายชื่อ Spell ของ Subclass (Land, Divine Affinity, Genie Kind, Vestige Spells, Harvest Aspect)
+  // อ่านจากบรรทัดในรายการ Feature ก่อน ไม่มีก็ดูว่า Spell ใน Sheet ตรงกับรายชื่อไหน ยังไม่รู้ = หน้าอัปเวลถาม
+  for (const row of d.levelRows) { const sc = d.subclasses[row.clsName]; for (const def of choicesAt(row, sc)) if (listChoice(def)) {
+    const fit = l => v => norm(l.text) === norm(lineOf(def, v)) || (norm(l.text).includes(norm(def.feature)) && norm(l.text).includes(norm(v))), mine = new Set(s.spells.map(x => norm(x.name)));
+    const rate = def.options.map(v => { const n = optionSpells(db, sc, def, v, d.classLevels[row.clsName]); return { v, r: n.length ? n.filter(x => mine.has(norm(x))).length / n.length : 0 }; }).sort((a, b) => b.r - a.r);
+    const v = lines.map(l => def.options.find(fit(l))).find(Boolean) || (rate[0].r >= 0.5 && rate[0].r > rate[1].r ? rate[0].v : ''); if (v) row.lv.fc = { ...row.lv.fc, [def.id]: [v] }; else (st.choiceAsk = st.choiceAsk || []).push({ index: row.index, id: def.id });
+  } }
+
   // ---- Spell
   d = R.derive(db, st); const home = Object.fromEntries(d.classOrder.map(c => [c, st.levels.find(l => l.cls === c)])), cas = d.spellcasting;
   const inList = (c, n) => { const x = spellOf(db, n); return !!x && spellFilter(db, `class=${c.listClass}`).includes(x); };
@@ -83,7 +92,7 @@ export function stateOf(db, s) {
     if (!x.lv) lv.spells.cantrips.push(n); else { if (c.bookMax) lv.spells.book.push(n); if (x.on) (st.prepared[c.cls] = st.prepared[c.cls] || []).push(n); }
   }
   for (const row of d.levelRows) for (const def of choicesAt(row, row.lv.subclass ? R.getSubclass(db, row.clsName, row.lv.subclass) : d.subclasses[row.clsName])) {
-    const pre = `${def.line || def.feature}: `, all = [...new Set([...choiceOptions(def, R.derive(db, st), db).flat(), ...(def.book ? lines.filter(l => low(l.text).startsWith(low(pre))).map(l => l.text.slice(pre.length)) : [])])], own = all.filter(v => !used.has(def.feature + v) && (has.has(norm(lineOf(def, v))) || (!def.line && has.has(norm(v))))).slice(0, def.count || 1);
+    if (listChoice(def)) continue; const pre = `${def.line || def.feature}: `, all = [...new Set([...choiceOptions(def, R.derive(db, st), db).flat(), ...(def.book ? lines.filter(l => low(l.text).startsWith(low(pre))).map(l => l.text.slice(pre.length)) : [])])], own = all.filter(v => !used.has(def.feature + v) && (has.has(norm(lineOf(def, v))) || (!def.line && has.has(norm(v))))).slice(0, def.count || 1);
     if (own.length) { own.forEach(v => used.add(def.feature + v)); row.lv.fc = { ...row.lv.fc, [def.id]: own }; }
   }
   // Spell ที่ Feat, Species หรือ Subclass ให้เลือก: หาจากช่องพื้นเทา

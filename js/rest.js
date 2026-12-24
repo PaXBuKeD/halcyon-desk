@@ -1,7 +1,7 @@
 // กฎของ Rest: อะไรเปลี่ยนได้บ้าง และแปลงสิ่งที่เลือกเป็นช่องที่ต้องเขียน (ไม่แตะหน้าเว็บ เทสต์ใน Node ได้)
 import { norm } from './rules/data.js';
 import { campSubclasses, getClass, getSubclass, casterInfo, maxSpellLevel, progAt, masteryWeapons } from './rules/rules.js';
-import { FEATURE_CHOICES, landSpells } from './rules/featurechoices.js';
+import { FEATURE_CHOICES, optionSpells } from './rules/featurechoices.js';
 import { wildShapeRules, formProblem, beastText } from './rules/wildshape.js';
 import { spellNote } from './rules/spellnote.js';
 import { companionOf, statText } from './statblock.js';
@@ -26,12 +26,12 @@ export function parseClasses(db, text, total) {
 const SPELL_SWAP = { Cleric: Infinity, Druid: Infinity, Artificer: Infinity, Wizard: Infinity, Paladin: 1, Ranger: 1 };
 const CANTRIP_SWAP = ['Wizard', 'Artificer'];
 const MASTERY_SWAP = { Barbarian: 1, Fighter: 1, Paladin: Infinity, Ranger: Infinity, Rogue: Infinity };
-const LINE_CHOICES = { landType: 'long', aspectWilds: 'long', huntersPrey: 'short', defensiveTactics: 'short', primalCompanion: 'long', deadThree: 'long', vestigeType: 'long', primalSpirit: 'long', wrathEmotion: 'long' };
+const LINE_CHOICES = { landType: 'long', aspectWilds: 'long', huntersPrey: 'short', defensiveTactics: 'short', primalCompanion: 'long', deadThree: 'long', vestigeType: 'long', primalSpirit: 'long', wrathEmotion: 'long', harvestAspect: 'short' }, SPELL_LISTS = ['landType', 'harvestAspect'];
 const DEAD3 = { Bane: 'Minor Illusion', Bhaal: 'Blade Ward', Myrkul: 'Chill Touch' };
 // ตัวเลือกที่แลกได้ 1 อย่างต่อ Long Rest: ชนิดใน campaign.otherOptions
 const POOLS = [['Bard', 'Adventurers', 14, 'Adventurer Talent'], ['Fighter', 'Blood Hound', 10, 'Blood Strike'], ['Fighter', 'Living Crucible', 18, 'Compound Option'], ['Rogue', 'Misfortune Bringer', 3, 'Misfortune']];
 // เปลี่ยนตอน Rest ได้ แต่ Sheet ไม่มีช่องที่เว็บรู้จัก: แสดงเตือนอย่างเดียว
-const MANUAL = { 'Barbarian|Beast|6': 'Bestial Soul', 'Bard|Skald|3': 'Weapon Mastery ของ Skald', 'Cleric|Dragon|3': 'ชนิดความเสียหายของ Dragon Domain', 'Cleric|Harvest|3': 'Harvest Domain Spells ตาม aspect', 'Druid|Entropy|3': 'Weapon Mastery ของ Circle of Entropy', 'Druid|City|3': 'ตัวเลือกของ Circle of the City', 'Fighter|Banneret|3': 'ภาษาของ Banneret', 'Fighter|Viking|10': 'Call of the Northlands', 'Rogue|Phantom|3': 'Proficiency ของ Phantom', 'Warlock|Fiend|10': 'Fiendish Resilience', 'Warlock|Parasite|3': 'ตัวเลือกของ Parasite Patron', 'Wizard||18': 'Spell Mastery', 'Wizard|Daemonologist|3': 'Spell ตามฝ่ายของ Daemonologist', 'Wizard|Materializer|3': "Artisan's Tools ของ Materializer", 'Wizard|Occultist|3': 'Spell ที่เลือกของ Occultist', 'Artificer|Armorer|3': 'รุ่นของ Arcane Armor', 'Artificer||2': 'Magic Item จาก Replicate Magic Item', 'Artificer|Maverick|9': 'Work in Progress' };
+const MANUAL = { 'Barbarian|Beast|6': 'Bestial Soul', 'Bard|Skald|3': 'Weapon Mastery ของ Skald', 'Cleric|Dragon|3': 'ชนิดความเสียหายของ Dragon Domain', 'Druid|Entropy|3': 'Weapon Mastery ของ Circle of Entropy', 'Druid|City|3': 'ตัวเลือกของ Circle of the City', 'Fighter|Banneret|3': 'ภาษาของ Banneret', 'Fighter|Viking|10': 'Call of the Northlands', 'Rogue|Phantom|3': 'Proficiency ของ Phantom', 'Warlock|Fiend|10': 'Fiendish Resilience', 'Warlock|Parasite|3': 'ตัวเลือกของ Parasite Patron', 'Wizard||18': 'Spell Mastery', 'Wizard|Daemonologist|3': 'Spell ตามฝ่ายของ Daemonologist', 'Wizard|Materializer|3': "Artisan's Tools ของ Materializer", 'Wizard|Occultist|3': 'Spell ที่เลือกของ Occultist', 'Artificer|Armorer|3': 'รุ่นของ Arcane Armor', 'Artificer||2': 'Magic Item จาก Replicate Magic Item', 'Artificer|Maverick|9': 'Work in Progress' };
 const MANUAL_NAMES = { 'Weapon Master': 'Weapon Mastery จาก Weapon Master', 'Echoing Soul': 'ตัวเลือกของ Echoing Soul', 'Boon of Energy Resistance': 'Boon of Energy Resistance', 'Zhentarim Tactics': 'Expertise จาก Zhentarim Tactics' };
 const MANUAL_SPECIES = [[/high elf|\belf, high/i, 'Cantrip ของ High Elf'], [/khoravar/i, 'Cantrip และ Proficiency ของ Khoravar'], [/eladrin|sea elf|shadar-kai|astral elf|githyanki/i, 'Proficiency ที่ได้ตอน Long Rest'], [/duskling/i, 'ตัวเลือกของ Duskling']];
 
@@ -133,7 +133,7 @@ export function restPlan(db, sheet, m, p) {
     if (now === c.now) return;
     if (c.when === 'long') late(c.label + ' ', 1);
     put('v2.1', c.cell, c.text, c.pre + now, { note: choiceNote(db, c, now) }); diff.push({ kind: c.label, del: c.now, add: now });
-    if (c.id === 'landType') always.push([landSpells(db, c.c.sc, c.now, c.c.level), landSpells(db, c.c.sc, now, c.c.level)]);
+    if (SPELL_LISTS.includes(c.id)) always.push([c.now, now].map(v => optionSpells(db, c.c.sc, c, v, c.c.level).map(name => ({ name }))));
     if (c.id === 'deadThree') { always.push([[{ name: DEAD3[c.now] }], [{ name: DEAD3[now] }]]); warn.push('Resistance ของ Dread Allegiance ต้องแก้ใน Sheet เอง'); }
   });
   for (const [olds, news] of always) {
@@ -190,5 +190,5 @@ export function choiceRow(db, c, v) {
   for (const f of db.subclassFeature.values()) if (c.c.sc && f.subclassShortName === c.c.sc.shortName && f.className === c.c.cls && f.source === c.c.sc.source) { const r = find(f.entries); if (r) return r; } return [];
 }
 /** Spell ที่เปลี่ยนตามตัวเลือก */
-export const choiceSpells = (db, c, v) => (c.id === 'landType' ? landSpells(db, c.c.sc, v, c.c.level).map(s => s.name) : c.id === 'deadThree' ? [DEAD3[v]] : []);
+export const choiceSpells = (db, c, v) => (SPELL_LISTS.includes(c.id) ? optionSpells(db, c.c.sc, c, v, c.c.level) : c.id === 'deadThree' ? [DEAD3[v]] : []);
 const choiceNote = (db, c, v) => { const m = companionOf(db, c.id, v); if (m) return `${c.label}\n\n${statText(m)}`; const t = choiceEntries(db, c, v); return c.label + (t ? '\n\n' + noteText(t) : ''); };

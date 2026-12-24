@@ -1,14 +1,14 @@
 // สิ่งที่ต้องเลือกตอนอัปเวล: แปลงกฎของ Builder เป็นรายการคำถาม ทุกข้อใช้หน้าต่างเลือกแบบเดียวกัน
 import { norm, spellFilter, findSpell } from './rules/data.js';
 import * as R from './rules/rules.js';
-import { choiceOptions, featChoiceDefs, featExpertiseCount } from './rules/featurechoices.js';
+import { choicesAt, optionSpells, choiceOptions, featChoiceDefs, featExpertiseCount } from './rules/featurechoices.js';
 import { renderEntries } from './rules/render.js';
 import { formProblem } from './rules/wildshape.js';
 import { LEVEL5_ITEMS, PLUS1_WEAPONS } from './rules/magicitems.js';
 import { spellItem, spellHtml, weaponItem, weaponHtml, beastItem, beastHtml, ownText } from './items.js';
 import { companionOf, statHtml } from './statblock.js';
 import { choiceEntries } from './rest.js';
-import { lastRow, optionPool, optionBook, bare, spellOf } from './levelup.js';
+import { listChoice, lastRow, optionPool, optionBook, bare, spellOf } from './levelup.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]), cap = s => String(s)[0].toUpperCase() + String(s).slice(1);
 const none = '<p class="mut">ไม่มีคำอธิบายในข้อมูลของเว็บ ดูในหนังสือ</p>', body = e => `<div class="ent">${(e && renderEntries(e)) || none}</div>`;
 const plain = (v, more = {}) => ({ id: v, label: String(v), ...more }), FT = { G: 'General', O: 'Origin', EB: 'Epic Boon', DG: 'Dark Gift', FS: 'Fighting Style', 'FS:P': 'Fighting Style', 'FS:R': 'Fighting Style' };
@@ -18,6 +18,7 @@ const CANTRIP = ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Fighter', 'R
 
 const findNamed = (e, v) => { if (Array.isArray(e)) { for (const x of e) { const r = findNamed(x, v); if (r) return r; } return null; } if (e && typeof e === 'object') { if (e.name && norm(e.name) === norm(v) && (e.entries || e.entry)) return e.entries || [e.entry]; return findNamed(e.entries || e.items || [], v); } return null; };
 /** ข้อความของตัวเลือก v ใน Feature ของ Level นี้ */
+const spellList = n => (n.length ? `<ul class="facts"><li><b>Spell ที่ได้</b> ${esc(n.join(', '))}</li></ul>` : '');
 function optionText(db, row, sc, v) { for (const f of [...R.classFeaturesAt(db, row.cls, row.classLevel), ...R.subclassFeaturesAt(db, sc, row.classLevel)]) { const t = findNamed(f.data?.entries, v); if (t) return t; } for (const f of db.classFeature.values()) if (f.className === row.clsName && norm(f.name) === norm(v)) return f.entries; return null; }
 const preText = p => (p?.text ? `<p class="${p.ok ? 'mut' : 'wrn'}">เงื่อนไข: ${esc(p.text)} ${p.ok ? '✓' : '✕'}</p>` : '') + (p?.unknown?.length ? `<p class="wrn">DM ตรวจ: ${esc(p.unknown.join(', '))}</p>` : '');
 
@@ -57,6 +58,10 @@ export function asksOf(db, s, st0, d0, st) {
     const set = c => R.grantsFrom(R.getRace(db, { species: { ...st.species, ...c } })?.additionalSpells, d.level, 'x', R.getRace(db, { species: { ...st.species, ...c } })?._versionName || c.version || c.option).grants.map(g => (g.fixed || [g.choose]).join()).sort().join('|');
     if (new Set(st0.speciesAsk.map(set)).size > 1) push({ key: 'species', title: `สายของ ${st.species.sheet}`, hint: 'Sheet ไม่ได้บอกสายไว้ Spell ของเผ่าขึ้นกับสายที่เลือก', items: st0.speciesAsk.map((c, i) => plain(String(i), { label: [c.version, c.option].filter(Boolean).join(' / ') || st.species.sheet, data: c })), detail: i => `<h3>${esc(i.label)}</h3>${body(R.getRace(db, { species: { ...st.species, ...i.data } })?.entries)}`, picked: st.speciesPicked ? [st.speciesPicked] : [], set: ([v]) => { st.speciesPicked = v; Object.assign(st.species, st0.speciesAsk[v]); } });
   }
+  for (const { index, id } of st0.choiceAsk || []) {
+    const r = d.levelRows[index], q = r && d.subclasses[r.clsName], def = q && choicesAt(r, q).find(x => x.id === id); if (!def) continue; const n = d.classLevels[r.clsName];
+    push({ key: 'old.' + id, soft: true, title: def.feature, hint: 'Sheet ไม่ได้จดไว้ เลือกแล้วเว็บจะเพิ่ม Spell ที่ควรได้ให้ครบ', items: def.options.map(o => plain(o, { sub: optionSpells(db, q, def, o, n).join(', ') })), detail: i => `<h3>${esc(i.label)}</h3><p class="mut">${esc(def.feature)}</p>${spellList(optionSpells(db, q, def, i.id, n))}${body(optionText(db, r, q, def.feature))}`, picked: r.lv.fc?.[id] || [], set: v => { r.lv.fc = { ...r.lv.fc, [id]: v }; st.levels[index].fc = r.lv.fc; } });
+  }
   const choices = R.levelChoices(db, st, d, row), order = ['subclass', 'order', 'asi', 'fightingStyle']; choices.sort((a, b) => (order.indexOf(a.type) + 1 || 9) - (order.indexOf(b.type) + 1 || 9));
   for (const c of choices) {
     if (c.type === 'subclass') push({ key: 'subclass', title: 'Subclass', items: R.campSubclasses(db, cls).map(x => { const q = R.getSubclass(db, cls, x.sheet); return { id: x.sheet, label: x.name, data: { x, q }, sub: [x.book, q?.casterProgression ? 'ร่าย Spell' : q?.additionalSpells && 'ได้ Spell เพิ่ม'].filter(Boolean).join(' / '), ...(x.warn ? { note: 'DM ตรวจละเอียดเป็นพิเศษ' } : {}), f: { หนังสือ: x.book, Spell: q?.casterProgression ? 'ร่าย Spell' : q?.additionalSpells ? 'ได้ Spell เพิ่ม' : 'ไม่มี' } }; }),
@@ -82,8 +87,8 @@ export function asksOf(db, s, st0, d0, st) {
     if (c.type === 'fightingStyle') styleAsk();
     if (c.type === 'featureChoice') {
       const def = c.def, cur = lv.fc?.[def.id] || [], stem = def.id.replace(/\d+$/, ''), before = def.line ? d.levelRows.filter(r => r.index < row.index && r.clsName === cls).flatMap(r => Object.entries(r.lv.fc || {}).filter(([k]) => k !== def.id && k.replace(/\d+$/, '') === stem).flatMap(([, v]) => v || [])) : [], lists = choiceOptions(def, d, db).map(l => [...new Set(l)]), cc = { id: def.id, label: def.feature, c: { cls, sub: sc?._camp?.sheet, sc, level: row.classLevel } };
-      const itemOf = o => { const w = def.weapons && R.masteryWeapons(db).find(x => x.name === o), sp = def.book && spellOf(db, o), off = before.includes(o) ? { off: 'เลือกไปแล้ว' } : {}; return w ? { ...weaponItem(db, w), id: o, ...off } : sp ? tagSpell(db, sp, off) : plain(o, off); };
-      const detail = i => { const m = companionOf(db, def.id, i.id); if (i.data?.mastery) return weaponHtml(db, i.data); if (i.data?.level !== undefined) return spellHtml(db, i.data); return m ? statHtml(m, { sheet: s, cls, level: row.classLevel }, def.feature) : `<h3>${esc(i.label)}</h3><p class="mut">${esc(def.feature)}</p>${body(choiceEntries(db, cc, i.id) || optionText(db, row, sc, i.id) || (def.replaces && optionText(db, row, sc, def.replaces)))}`; };
+      const itemOf = o => { const w = def.weapons && R.masteryWeapons(db).find(x => x.name === o), sp = def.book && spellOf(db, o), off = before.includes(o) ? { off: 'เลือกไปแล้ว' } : {}; return w ? { ...weaponItem(db, w), id: o, ...off } : sp ? tagSpell(db, sp, off) : plain(o, listChoice(def) ? { sub: optionSpells(db, sc, def, o, row.classLevel).join(', '), ...off } : off); };
+      const detail = i => { const m = companionOf(db, def.id, i.id); if (i.data?.mastery) return weaponHtml(db, i.data); if (i.data?.level !== undefined) return spellHtml(db, i.data); return m ? statHtml(m, { sheet: s, cls, level: row.classLevel }, def.feature) : `<h3>${esc(i.label)}</h3><p class="mut">${esc(def.feature)}</p>${listChoice(def) ? spellList(optionSpells(db, sc, def, i.id, row.classLevel)) : ''}${body(choiceEntries(db, cc, i.id) || optionText(db, row, sc, i.id) || (def.replaces && optionText(db, row, sc, def.replaces)) || (listChoice(def) && optionText(db, row, sc, def.feature)))}`; };
       if (def.book) lists.forEach((l, k) => push({ key: `fc.${def.id}.${k}`, title: `${def.feature} ${def.labels?.[k] || ''}`, items: l.map(itemOf), detail, picked: cur[k] ? [cur[k]] : [], set: ([v]) => { const n = [...(lv.fc?.[def.id] || [])]; n[k] = v; lv.fc = { ...lv.fc, [def.id]: n }; } }));
       else push({ key: 'fc.' + def.id, title: def.feature, soft: def.optional, hint: def.optional ? `ไม่เลือก = ใช้ ${def.replaces} ตามปกติ` : /Long Rest|Short/.test(def.note || '') ? 'เปลี่ยนได้ตอน Rest' : '', count: def.count || 1, items: (lists[0] || []).map(itemOf), detail, picked: cur.filter(Boolean), set: v => { lv.fc = { ...lv.fc, [def.id]: v }; } });
     }
