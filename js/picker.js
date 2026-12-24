@@ -7,28 +7,29 @@ const box = () => { let e = document.querySelector('#pk'); if (!e) { e = documen
 
 /**
  * items: [{ id, label, sub, group, f: { ชื่อตัวกรอง: ค่า | [ค่า] }, off: เหตุผลที่เลือกไม่ได้ }]
- * multi: เลือกหลายอย่าง limit = จำนวนตามกฎ (เกินได้แต่ขึ้นสีเตือน) / detail(item) → HTML / done([id]) / foot(ids) = ข้อความต่อท้ายจำนวนที่เลือก
+ * multi: เลือกหลายอย่าง limit = จำนวนตามกฎ (เกินได้แต่ขึ้นสีเตือน) / detail(item) → HTML / done([id]) / sorts: [{ label, by(a, b) }] ตัวแรกคือค่าเริ่มต้น / range: { label, of(item) } กรองตัวเลขต่ำสุดและสูงสุด / keep: จำการเรียงไว้เปิดครั้งหน้า / foot(ids) = ข้อความต่อท้ายจำนวนที่เลือก
  */
-export function openPicker({ title, items, multi, limit, selected = [], detail, done, focus, pickText = 'เลือกบทนี้', foot }) {
+export function openPicker({ title, items, multi, limit, selected = [], detail, done, focus, pickText = 'เลือกบทนี้', foot, sorts = [], range, keep = {} }) {
   const m = box(), $ = s => m.querySelector(s), byId = new Map(items.map(i => [i.id, i])), sel = {};
-  let on = [...selected], q = '', grp = '', cur = focus || (multi ? null : selected[0]) || null, open = false;
+  let on = [...selected], q = '', grp = '', cur = focus || (multi ? null : selected[0]) || null, open = false, lo = null, hi = null;
   const vals = (i, n) => [].concat(i.f?.[n] ?? []), names = [...new Set(items.flatMap(i => Object.keys(i.f || {})))];
   const opts = Object.fromEntries(names.map(n => [n, [...new Set(items.flatMap(i => vals(i, n)).filter(x => x !== '' && x != null).map(String))].sort(byNum)]).filter(([, v]) => v.length > 1));
   const facets = Object.keys(opts), mode = Object.fromEntries(facets.map(n => [n, items.some(i => vals(i, n).length > 1) ? 'and' : 'or']));
   const rank = new Map(items.filter(i => i.group).map(i => [i.group, i.rank ?? 0])), groups = [...rank.keys()].sort((a, b) => rank.get(a) - rank.get(b) || byNum(a, b));
   m.innerHTML = `<div class="ph"><h2>${esc(title)}</h2><button class="ghost sm" data-m="close" aria-label="ปิดโดยไม่เปลี่ยน">✕</button></div>
-  <div class="pt"><div class="prow"><input type="search" id="mq" placeholder="ค้นหาชื่อ" aria-label="ค้นหา">${facets.length ? '<button data-m="open" id="fb"></button>' : ''}</div>
+  <div class="pt"><div class="prow"><input type="search" id="mq" placeholder="ค้นหาชื่อ" aria-label="ค้นหา">${sorts.length > 1 ? `<select id="ms" aria-label="เรียงลำดับ">${sorts.map((s, n) => `<option value="${n}"${n === (keep.sort || 0) ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select>` : ''}${facets.length || range ? '<button data-m="open" id="fb"></button>' : ''}</div>
   ${groups.length > 1 ? `<div class="gs"><button data-g="" class="on">ทั้งหมด</button>${groups.map(g => `<button data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
-  <div class="fp" hidden><p class="mut">กด 1 ครั้ง <b class="pill in">เอา</b> 2 ครั้ง <b class="pill out">ไม่เอา</b> 3 ครั้งยกเลิก <button class="lk" data-m="clear">ล้างทั้งหมด</button></p>${facets.map(n => `<div class="fs"><p><b>${esc(n)}</b><button class="lk" data-m="mode" data-f="${esc(n)}"></button></p><div>${opts[n].map(v => `<button class="pill" data-f="${esc(n)}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div></div>
+  <div class="fp" hidden><p class="mut">กด 1 ครั้ง <b class="pill in">เอา</b> 2 ครั้ง <b class="pill out">ไม่เอา</b> 3 ครั้งยกเลิก <button class="lk" data-m="clear">ล้างทั้งหมด</button></p>${range ? `<div class="fs"><p><b>${esc(range.label)}</b></p><div class="rg"><input type="number" inputmode="decimal" min="0" step="any" id="lo" placeholder="ต่ำสุด" aria-label="${esc(range.label)} ต่ำสุด"><span>ถึง</span><input type="number" inputmode="decimal" min="0" step="any" id="hi" placeholder="สูงสุด" aria-label="${esc(range.label)} สูงสุด"></div></div>` : ''}${facets.map(n => `<div class="fs"><p><b>${esc(n)}</b><button class="lk" data-m="mode" data-f="${esc(n)}"></button></p><div>${opts[n].map(v => `<button class="pill" data-f="${esc(n)}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div></div>
   <div class="pb"><div class="pl"></div><div class="pd"><button class="sm back" data-m="back">◀ กลับไปที่รายการ</button><div class="pdt"></div></div></div>
   <div class="pf"><p id="pc"></p><button data-m="close">ยกเลิก</button><button class="main" data-m="ok">ตกลง</button></div>`;
   const filters = () => {
     m.querySelectorAll('.pill[data-v]').forEach(p => { const v = sel[p.dataset.f]?.[p.dataset.v] || 0; p.classList.toggle('in', v === 1); p.classList.toggle('out', v === -1); p.setAttribute('aria-pressed', v === 1 ? 'true' : v === -1 ? 'mixed' : 'false'); });
     m.querySelectorAll('[data-m=mode]').forEach(b => { b.textContent = mode[b.dataset.f] === 'and' ? 'ต้องมีทุกอัน' : 'มีอันใดก็ได้'; b.hidden = Object.values(sel[b.dataset.f] || {}).filter(v => v === 1).length < 2; });
-    const n = activeCount(sel), b = $('#fb'); if (b) { b.textContent = `ตัวกรอง${n ? ` (${n})` : ''} ${open ? '▴' : '▾'}`; b.classList.toggle('act', n > 0); b.setAttribute('aria-expanded', open); } $('.fp').hidden = !open;
+    const n = activeCount(sel) + (lo != null || hi != null ? 1 : 0), b = $('#fb'); if (b) { b.textContent = `ตัวกรอง${n ? ` (${n})` : ''} ${open ? '▴' : '▾'}`; b.classList.toggle('act', n > 0); b.setAttribute('aria-expanded', open); } $('.fp').hidden = !open;
   };
   const list = () => {
-    const e = $('.pl'), y = e.scrollTop, hit = items.filter(i => (!q || norm(i.label).includes(norm(q))) && (!grp || i.group === grp) && passes(n => vals(i, n), sel, mode));
+    const e = $('.pl'), y = e.scrollTop, hit = items.filter(i => (!q || norm(i.label).includes(norm(q))) && (!grp || i.group === grp) && passes(n => vals(i, n), sel, mode) && (lo == null || range.of(i) >= lo) && (hi == null || range.of(i) <= hi));
+    const by = sorts[keep.sort || 0]?.by; if (by) hit.sort(by);
     e.innerHTML = `<p class="mut pn">${hit.length} รายการ</p>` + (hit.map(i => { const a = on.includes(i.id); return `<div class="pi${a ? ' on' : ''}${cur === i.id ? ' cur' : ''}">${multi ? `<label class="ck"><input type="checkbox" data-id="${esc(i.id)}"${a || i.star ? ' checked' : ''}${i.off ? ' disabled' : ''} aria-label="${esc(i.label)}"></label>` : ''}<button data-see="${esc(i.id)}"><span>${i.star ? '★ ' : ''}${esc(i.label)}</span><small>${esc([i.sub, i.off].filter(Boolean).join(' / '))}</small></button></div>`; }).join('') || '<p class="mut">ไม่พบรายการที่ตรงกับที่ค้นหา</p>'); e.scrollTop = y;
   };
   const right = () => {
@@ -40,13 +41,14 @@ export function openPicker({ title, items, multi, limit, selected = [], detail, 
   m.onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const { m: a, g, v, f, see } = b.dataset;
     if (a === 'close') m.close(); if (a === 'open') { open = !open; filters(); } if (a === 'back') { cur = null; list(); right(); } if (a === 'tog') tog(cur);
-    if (a === 'mode') { mode[f] = mode[f] === 'and' ? 'or' : 'and'; filters(); list(); } if (a === 'clear') { for (const k in sel) delete sel[k]; filters(); list(); }
+    if (a === 'mode') { mode[f] = mode[f] === 'and' ? 'or' : 'and'; filters(); list(); } if (a === 'clear') { for (const k in sel) delete sel[k]; lo = hi = null; m.querySelectorAll('.rg input').forEach(x => { x.value = ''; }); filters(); list(); }
     if (g !== undefined) { grp = g; m.querySelectorAll('.gs button').forEach(x => x.classList.toggle('on', x === b)); list(); $('.pl').scrollTop = 0; }
     if (v !== undefined) { const o = sel[f] = sel[f] || {}, n = nextState(o[v] || 0); if (n) o[v] = n; else delete o[v]; filters(); list(); }
     if (see !== undefined) { cur = see; if (!multi && !byId.get(see).off) on = [see]; list(); right(); $('.pd').scrollTop = 0; m.querySelector('.pi.cur button')?.focus({ preventScroll: true }); }
     if (a === 'ok') { m.close(); done(on); }
   };
-  m.onchange = e => { if (e.target.dataset.id) { cur = innerWidth > 760 ? e.target.dataset.id : null; tog(e.target.dataset.id); } };
+  m.onchange = e => { if (e.target.id === 'ms') { keep.sort = +e.target.value; list(); $('.pl').scrollTop = 0; } if (e.target.dataset.id) { cur = innerWidth > 760 ? e.target.dataset.id : null; tog(e.target.dataset.id); } };
+  m.querySelectorAll('.rg input').forEach(x => { x.oninput = () => { const v = x.value === '' ? null : Number(x.value); if (x.id === 'lo') lo = v; else hi = v; filters(); list(); }; });
   $('#mq').oninput = e => { q = e.target.value; list(); };
   filters(); list(); right(); m.showModal(); if (!multi) m.querySelector('.pi.on')?.scrollIntoView({ block: 'center' }); if (innerWidth > 760) $('#mq').focus();
 }

@@ -11,6 +11,8 @@ const look = t => `<div class="post">${esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</
 let dirty = false; export const unsaved = () => dirty;
 addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 
+const name = (a, b) => a.label.localeCompare(b.label), sortsBy = cp => [{ label: 'ราคาน้อยไปมาก', by: (a, b) => cp(a) - cp(b) || name(a, b) }, { label: 'ราคามากไปน้อย', by: (a, b) => cp(b) - cp(a) || name(a, b) }, { label: 'ชื่อ A–Z', by: name }], keepBuy = {}, keepSell = {};
+
 export function shopView(box, r, path, db) {
   let s = r.sheet, cart = [], busy = false, last = null; dirty = false; // cart = [{ act, id, qty }]
   const dlg = document.querySelector('#dlg'), canSave = r.char.can && r.editor && r.live;
@@ -45,9 +47,9 @@ export function shopView(box, r, path, db) {
   const set = (act, ids) => { const old = of(act); cart = [...cart.filter(l => l.act !== act), ...ids.map(id => old.find(l => l.id === id) || { act, id, qty: 1 })]; last = null; draw(); };
   function choose(act) {
     const qty = id => of(act).find(l => l.id === id)?.qty || 1, sum = ids => coinText(ids.reduce((n, id) => n + Math.abs(lineCp({ act, id, qty: qty(id) })), 0));
-    if (act === 'sell') return openPicker({ title: 'ขายของ', items: s.items.map(i => ownItem(db, i)), multi: true, selected: of(act).map(l => l.id), pickText: 'ขายชิ้นนี้', foot: ids => 'รวม ' + sum(ids), detail: i => ownHtml(db, i.data), done: ids => set(act, ids) });
+    if (act === 'sell') return openPicker({ title: 'ขายของ', items: s.items.map(i => ownItem(db, i)), multi: true, selected: of(act).map(l => l.id), pickText: 'ขายชิ้นนี้', foot: ids => 'รวม ' + sum(ids), detail: i => ownHtml(db, i.data), sorts: [{ label: 'ตามลำดับใน Sheet' }, ...sortsBy(i => sellInfo(i.data).cp || 0)], keep: keepSell, done: ids => set(act, ids) });
     const have = total(s) + of('sell').reduce((n, l) => n + lineCp(l), 0), items = goods().map(e => { const i = goodsItem(db, e); return { ...i, f: { เงินพอซื้อ: e.cp <= have ? 'ใช่' : 'ไม่ใช่', ...i.f } }; }).sort((a, b) => a.rank - b.rank || a.lv - b.lv || a.label.localeCompare(b.label));
-    openPicker({ title: `ซื้อของ มีเงิน ${coinText(have)}`, items, multi: true, selected: of(act).map(l => l.id), pickText: 'เพิ่มลงรายการ', foot: ids => 'รวม ' + sum(ids), detail: i => goodsHtml(db, i.data), done: ids => set(act, ids) });
+    openPicker({ title: `ซื้อของ มีเงิน ${coinText(have)}`, items, multi: true, selected: of(act).map(l => l.id), pickText: 'เพิ่มลงรายการ', foot: ids => 'รวม ' + sum(ids), detail: i => goodsHtml(db, i.data), sorts: [{ label: 'ตามหมวด' }, ...sortsBy(i => i.data.cp)], range: { label: 'ราคา (GP)', of: i => i.data.cp / 100 }, keep: keepBuy, done: ids => set(act, ids) });
   }
   function review() {
     const notes = Object.fromEntries(plan().fresh.map(n => [n, itemNote(db, n) || ''])), p = plan(notes), log = cart.map(l => ({ ...l })), post = !!r.char.thread, over = cart.length > MAX_LINES; if (p.stop || over) return;

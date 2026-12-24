@@ -48,14 +48,13 @@ export function choiceHtml(db, c, v, sheet) {
 
 // ---------- ร้านค้า ----------
 const CATS = ['อาวุธ', 'ปืน (Novia)', 'กระสุน', 'เกราะ', 'Tool', 'อุปกรณ์', 'สัตว์พาหนะ', 'Potion', 'Spell Scroll', 'Trade Good / Bar', 'Spellcasting Service'];
-const band = cp => (cp <= 100 ? '0–1 GP' : cp <= 1000 ? '1–10 GP' : cp <= 5000 ? '10–50 GP' : cp <= 50000 ? '50–500 GP' : '500 GP ขึ้นไป');
 const code = x => String(x?.uid || x || '').split('|')[0], ARMOR = { LA: 'Light Armor', MA: 'Medium Armor', HA: 'Heavy Armor', S: 'Shield' }, TOOL = { AT: "Artisan's Tools", INS: 'Musical Instrument', GS: 'Gaming Set', T: 'อื่น ๆ' };
 const spellOf = (db, e) => (e.service ? db.spellByName.get(norm(e.name)) : db.spellByName.get(norm((/^Spell Scroll \((.+)\)$/.exec(e.name) || [])[1])));
 /** ข้อมูลของของชิ้นนั้นจากหนังสือที่แคมเปญใช้ (C01) เท่านั้น เล่มอื่น = ไม่มีข้อมูล */
 const bookItem = (db, name) => { const gun = NOVIA_GUNS.find(g => g.name === name); if (gun) return findItem(db, `${gun.name}|${gun.source}`); const i = (db.itemsByName.get(norm(name)) || [])[0]; return i && ITEM_BOOKS.includes(i.source) ? i : null; };
 export function goodsItem(db, e, more = {}) {
   const sp = ['Spell Scroll', 'Spellcasting Service'].includes(e.cat) ? spellOf(db, e) : null, i = sp ? null : bookItem(db, e.name), t = code(i?.type), gun = e.cat.startsWith('ปืน') && NOVIA_GUNS.find(g => g.name === e.name);
-  const f = { ราคา: band(e.cp) }, sub = [];
+  const f = {}, sub = [];
   if (sp) { Object.assign(f, { 'Spell Level': sp.level ? 'Level ' + sp.level : 'Cantrip', School: SCHOOL[sp.school], 'หนังสือของ Spell': book(db, sp.source) }); sub.push(f['Spell Level'], f.School); }
   else if (i) {
     if (i.weaponCategory) { const p = (i.property || []).map(x => PROP[code(x)]).filter(Boolean); Object.assign(f, { ประเภทอาวุธ: cap(i.weaponCategory), ระยะ: t === 'R' ? 'Ranged' : 'Melee', Mastery: (i.mastery || []).map(code), Property: p, ความเสียหาย: DMG[i.dmgType] || '' }); sub.push(`${i.dmg1 || ''} ${DMG[i.dmgType] || ''}`.trim(), code(i.mastery?.[0])); }
