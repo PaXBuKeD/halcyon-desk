@@ -9,7 +9,7 @@ let db = null, loading = null;
 /** โหลดข้อมูลกฎครั้งแรก (เก็บในเบราว์เซอร์ 7 วัน) */
 export function rules(onStep) {
   if (db) return Promise.resolve(db);
-  loading = loading || fetch('js/rules/campaign.json?v=4').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(d => (db = d));
+  loading = loading || fetch('js/rules/campaign.json?v=5').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(d => (db = d));
   loading.catch(() => { loading = null; }); return loading;
 }
 
@@ -55,7 +55,7 @@ export function restView(box, r, path, done) {
   }
   function draw() {
     const y = scrollY, none = !m.spells && !m.cantrips && !m.mastery && !m.forms && !m.choices.length;
-    box.innerHTML = `${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้แก้ Sheet ของตัวละครจริง' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}
+    box.innerHTML = `${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}
     ${!m.known ? '<section class="link warn"><h2>อ่าน Class ไม่ออก</h2><p>ช่อง Class & Level ใน Sheet ต้องมีชื่อ Class และเลข Level เช่น Life Cleric 5</p></section>' : none && !m.manual.length ? `<section class="empty"><h2>ไม่มีอะไรให้เปลี่ยนตอน Rest</h2><p>${m.casters.length ? 'Class นี้เปลี่ยน Spell ได้ตอนขึ้น Level เท่านั้น' : 'Class และ Subclass นี้ไม่มีตัวเลือกที่เปลี่ยนตอน Rest'}</p></section>` : `<div class="seg" role="group" aria-label="ชนิดของ Rest"><button data-r="long" aria-pressed="${p.rest === 'long'}">Long Rest</button><button data-r="short" aria-pressed="${p.rest === 'short'}">Short Rest</button></div>
     ${m.multi ? '<p class="mut">ตัวละครหลาย Class: จำนวน Spell รวมทุก Class ส่วน Spell ของ Class ที่เปลี่ยนตอนขึ้น Level เท่านั้นถูกล็อกไว้</p>' : ''}<div class="cols"><div>${spells()}</div><div>${others()}</div></div>`}<div id="rb" class="rbar" hidden></div>`;
     results(); bar(); scrollTo(0, y);

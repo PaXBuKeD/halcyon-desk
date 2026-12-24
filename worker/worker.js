@@ -2,7 +2,7 @@
  * Halcyon Desk — ระบบหลังบ้าน (Cloudflare Worker) วิธีติดตั้งอยู่ใน README.md
  * Secret : DISCORD_CLIENT_SECRET, SESSION_SECRET, NOTION_TOKEN, GOOGLE_KEY
  * ตัวแปร : SITE_URL, GUILD_ID, DISCORD_CLIENT_ID, DM_ROLE_ID, REGISTRY_DB (อยู่ใน wrangler.toml)
- * LIVE = "on" เท่านั้นที่เขียน Sheet ของตัวละครในทะเบียนได้ ค่าอื่น = DM ลองได้เฉพาะไฟล์ที่ชื่อมีคำว่า TEST
+ * LIVE = ใครบันทึกลง Sheet ของตัวละครในทะเบียนได้: "on" = เจ้าของทุกคนและ DM, "dm" = คนที่มี role DM กับตัวละครของตัวเอง, "off" = ไม่มีใคร (ไฟล์ TEST ของ DM ใช้ได้เสมอ)
  */
 import { Err, bad } from './err.js';
 import { login, callback, verify, sign } from './auth.js';
@@ -49,15 +49,17 @@ async function save(env, id, body) {
 async function saveChar(env, user, thread, body) {
   const rows = await registry(env, true), row = rows.find(r => r.thread === thread) || bad('no_char', 404), char = pub(row, user, rows);
   if (!char.can) bad(char.clash ? 'clash' : 'forbidden', 403);
-  if (env.LIVE !== 'on') bad('beta_lock', 403);
+  if (!isLive(env, user, char)) bad('beta_lock', 403);
   if (!row.sheet) bad('sheet_gone', 404);
   return save(env, row.sheet, body);
 }
 
+const isLive = (env, user, char) => env.LIVE === 'on' || (env.LIVE === 'dm' && !!user.dm && char.mine);
+
 async function character(env, user, thread, fresh) {
   const rows = await registry(env, fresh), row = rows.find(r => r.thread === thread);
   if (!row) bad('no_char', 404);
-  const char = pub(row, user, rows), out = { char, bot: keyOf(env).client_email, live: env.LIVE === 'on', sheet: null, editor: false, problem: '' };
+  const char = pub(row, user, rows), out = { char, bot: keyOf(env).client_email, live: isLive(env, user, char), sheet: null, editor: false, problem: '' };
   if (row.type === 'D&D Beyond') return { ...out, problem: 'beyond' };
   if (!row.sheet) return { ...out, problem: 'no_link' };
   return { ...out, ...await open(env, row.sheet) };
