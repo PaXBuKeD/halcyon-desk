@@ -439,12 +439,10 @@ export function derive(db, st) {
     const before = new Set([...armor, ...weapons]);
     addProf(i === 0 ? cls.startingProficiencies : cls.multiclassing?.proficienciesGained);
     if (i === 0) return;
-    // the sheet reads armor/weapon proficiencies from the first class only: tell the player what to add by hand
     const PRETTY = { light: 'Light Armor', medium: 'Medium Armor', heavy: 'Heavy Armor', shield: 'Shields', simple: 'Simple Weapons', martial: 'Martial Weapons' };
     const gained = [...armor, ...weapons].filter((x) => x && !before.has(x)).map((x) => PRETTY[String(x).toLowerCase()] || x);
     if (gained.length) {
       out.multiclassProfs.push({ cls: c, items: gained });
-      out.warnings.push(`Multiclass ${c} ได้ proficiency ${gained.join(', ')}: ชีทอ่านเกราะ/อาวุธจาก Class แรกเท่านั้น แก้ในชีทเอง`);
     }
   });
   out.armorProf = [...armor].filter(Boolean); out.weaponProf = [...weapons].filter(Boolean); out.toolProf = [...tools].filter(Boolean);
@@ -1189,7 +1187,6 @@ function deriveProficiencies(db, st, out) {
     }
     if (g.proficiencies?.length) {
       out.subclassProfs.push({ cls: row.clsName, sub: row.lv.subclass, items: g.proficiencies, row: row.index }); addProfText(out, g.proficiencies);
-      out.warnings.push(`${label} ได้ proficiency ${g.proficiencies.join(', ')}: ชีทอ่านเกราะ/อาวุธจาก Class แรกเท่านั้น แก้ในชีทเอง`);
     }
   }
   // picks: keep only ones still in the options (source changed), no more than the count; C05 swap starts on the book tool
