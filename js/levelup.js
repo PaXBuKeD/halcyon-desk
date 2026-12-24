@@ -12,6 +12,7 @@ import { spellNote } from './rules/spellnote.js';
 import { parseClasses } from './rest.js';
 import { spellSlots, FEATS, BAGS } from './sheet21.js';
 
+const OVER = /^(strength|dexterity|constitution|intelligence|wisdom|charisma) score changes to (\d+)$/i;
 export const bare = t => String(t).replace(/^[^:]+:\s*/, '');
 const cont = t => String(t).replace(/\s*\(cont\.\)\s*$/i, ''), low = t => String(t || '').toLowerCase();
 const isHead = t => { const h = cont(t); return /[A-Z]{3}/.test(h) && h === h.toUpperCase(); };
@@ -91,9 +92,10 @@ export function stateOf(db, s) {
   const mast = s.masteryCells.filter(x => /^Weapon Mastery:/i.test(x.text)).map(x => bare(x.text).replace(/\s*\([^)]*\)\s*$/, '')), first = Object.keys(d.mastery.perRow)[0];
   if (mast.length && first !== undefined) st.levels[first].mastery = mast;
   // ค่า Ability ใน Sheet รวมทุกอย่างแล้ว ถอยค่าที่ engine จะบวกซ้ำออก
-  const want = Object.fromEntries(s.abilities.map(a => [low(a.k), a.base || a.score || 10]));
+  // STR/CON ของ Barbarian 20 สูตรใน Sheet บวก 4 ให้เอง / ค่าที่เกิน 20 จดเป็นข้อความในช่องซ่อน (ดู build21Payload)
+  const top = cls.some(c => c.cls === 'Barbarian' && c.level >= 20), want = Object.fromEntries(s.abilities.map(a => { const k = low(a.k), b = a.base || a.score || 10, t = listOf(s.resist, '~').map(x => OVER.exec(x)).find(m => m && low(m[1]).startsWith(k)); return [k, t ? +t[2] : top && ['str', 'con'].includes(k) ? Math.max(b, Math.min(25, b + 4)) : b]; }));
   for (const k of R.ABIL) st.base[k] = want[k];
-  for (let i = 0; i < 3; i++) { const ab = R.derive(db, st).ab; for (const k of R.ABIL) st.base[k] += want[k] - ab[k].total; }
+  for (let i = 0; i < 12; i++) { const ab = R.derive(db, st).ab; if (R.ABIL.every(k => ab[k].total === want[k])) break; for (const k of R.ABIL) st.base[k] += want[k] - ab[k].total; }
   return { st, d: R.derive(db, st), warn };
 }
 /** สายและตัวเลือกของ Species: เลือกอันที่ Spell กับ Trait ใน Sheet ตรงที่สุด ถ้ามีหลายอันเท่ากันและมีผลตอนอัปเวล หน้าเว็บจะถาม */
@@ -163,7 +165,7 @@ export function levelPlan(db, s, st0, d0, st) {
   const P0 = build21Payload(db, st0, d0, null), P1 = build21Payload(db, st, d, null), a0 = P0.cells['v2.1'], a1 = P1.cells['v2.1'];
 
   // ---- Ability, Skill
-  s.abilities.forEach(a => { const k = low(a.k), n = d.ab[k].total - d0.ab[k].total; if (!n) return; const now = a.base ?? a.score; put('v2.1', a.cell, a.base ?? '', now + n); diff.push({ kind: 'Ability', add: `${a.k} ${now} → ${now + n}` }); });
+  s.abilities.forEach(a => { const k = low(a.k), was = d0.ab[k].total, now = d.ab[k].total; if (was === now) return; put('v2.1', a.cell, a.base ?? '', a1[a.cell]); diff.push({ kind: 'Ability', add: `${a.k} ${was} → ${now}` }); });
   for (const k of s.skills) { const x = d.skills[k.name], to = !x ? 0 : x.exp ? 'e' : 1, was = k.prof === 'e' ? 'e' : k.prof === '1' ? 1 : 0; if (!to || to === was || was === 'e') continue; put('v2.1', k.cell, k.raw, to); diff.push({ kind: to === 'e' ? 'Expertise' : 'Skill', add: k.name }); }
 
   // ---- ภาษา Tool และ Proficiency
@@ -175,8 +177,9 @@ export function levelPlan(db, s, st0, d0, st) {
   more53 = [...more53, ...setDiff(listOf(a1.I53, '; '), listOf(a0.I53, '; ')).filter(t => !/^(Weapon Mastery|ภาษาเพิ่ม)/.test(t))].filter(t => !norm(C.I53).includes(norm(t)) || !norm(t)); if (more53.length) { main('I53', [...listOf(C.I53, '; '), ...more53].join('; ')); more53.filter(t => !/^(Weapon Mastery|ภาษาเพิ่ม)/.test(t)).forEach(t => diff.push({ kind: 'Proficiency', add: t })); }
 
   // ---- ช่องซ่อนที่สูตรของ Sheet อ่าน (Feat, Invocation, Fighting Style, Resistance)
-  for (const [cell, head] of [['AR60', 'feat'], ['AR61', 'invocation'], ['AR62', 'fighting style']]) { const was = tokens(a0[cell], head), now = tokens(a1[cell], head), cur = tokens(C[cell], head), drop = new Set(setDiff(was, now).map(norm)), next = [...cur.filter(t => !drop.has(norm(t))), ...setDiff(now, [...was, ...cur])].join(' '); if (next !== cur.join(' ')) main(cell, next); }
-  const res = setDiff(listOf(P1.cells.Additional.AR80, '~'), [...listOf(P0.cells.Additional.AR80, '~'), ...listOf(s.resist, '~')]); if (res.length) { put('Additional', 'AR80', s.resist, [...listOf(s.resist, '~'), ...res].join('~')); res.forEach(r => diff.push({ kind: 'Resistance', add: r.replace(/^resistance to | damage$/g, '') })); }
+  for (const [cell, head] of [['AR60', 'feat'], ['AR61', 'invocation'], ['AR62', 'fighting style']]) { const was = tokens(a0[cell], head), now = tokens(a1[cell], head), cur = tokens(C[cell], head), drop = new Set(setDiff(was, now).map(norm)), next = [...cur.filter(t => !drop.has(norm(t)) && !/^fighting style: .+ defense$/i.test(t)), ...setDiff(now, [...was, ...cur])].join(' '); if (next !== cur.join(' ')) main(cell, next); }
+  const old80 = listOf(s.resist, '~'), new80 = listOf(P1.cells.Additional.AR80, '~'), over = t => OVER.test(t), res = setDiff(new80.filter(t => !over(t)), [...listOf(P0.cells.Additional.AR80, '~'), ...old80]), next80 = [...old80.filter(t => !over(t)), ...res, ...new80.filter(over)].join('~');
+  if (next80 !== old80.join('~')) put('Additional', 'AR80', s.resist, next80); res.forEach(r => diff.push({ kind: 'Resistance', add: r.replace(/^resistance to | damage$/g, '') }));
   if (!text(C.C91) && d.spellcasting.length) main('C91', d.spellcasting[0].cls);
 
   // ---- Spell

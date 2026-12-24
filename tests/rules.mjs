@@ -76,4 +76,29 @@ t('Item มาจากหนังสือที่แคมเปญใช้
   for (const l of db.itemsByName.values()) if (l.some(i => core.includes(i.source))) assert(core.includes(findItem(db, l[0].name).source), l[0].name);
   assert.deepEqual([findItem(db, 'Bag of Holding').weight, findItem(db, 'revolver|valdagunslinger').source, findItem(db, 'bullet|valdagunslinger').name], [5, 'XDMG', 'Firearm Bullet']);
 });
+// บั๊กที่พบตอนทดสอบกับ Google Sheets จริง
+import { stateOf, addLevel, levelPlan } from '../js/levelup.js';
+import { makeSim } from './sim.mjs';
+import * as R from '../js/rules/rules.js';
+import { featureNotes } from '../js/rules/sheet.js';
+import { build21Payload } from '../js/rules/sheet21.js';
+const over = t => t.split('~').filter(x => /score changes/.test(x)).join('~');
+const hero = (cls, lv, base, edit) => { const st = R.newCharacter(); Object.assign(st, { name: 'T', base: { str: 14, dex: 14, con: 14, int: 14, wis: 14, cha: 14, ...base } }); st.species.sheet = db.campaign.species[0].sheet; st.background.sheet = 'Sage'; for (let i = 0; i < lv; i++) st.levels.push({ cls }); edit?.(st); return st; };
+t('Level 20: Barbarian ได้ STR CON +4 Monk ได้ DEX WIS +4 ไม่เกิน 25 และค่าเกิน 20 ลงช่องที่สูตรของ Sheet อ่าน', () => {
+  const S = makeSim(db, 1), up = (cls, base) => { const T = S.fresh(hero(cls, 19, base)), s = S.read(T), a = stateOf(db, s), st = addLevel(a.st, cls), p = levelPlan(db, s, a.st, a.d, st); S.write(T, p.changes); S.calc(T, p.d); const s2 = S.read(T), b = stateOf(db, s2); return { d: p.d, s2, b: b.d, hp: p.sum.hp - s.hp, ab: p.diff.filter(x => x.kind === 'Ability').map(x => x.add) }; };
+  let r = up('Barbarian', { str: 20, con: 16 }); assert.deepEqual([r.d.ab.str.total, r.d.ab.con.total, r.s2.abilities[0].base, over(r.s2.resist), r.b.ab.str.total, r.b.ab.con.total], [24, 20, 20, '', 24, 20]); assert.deepEqual(r.ab, ['STR 20 → 24', 'CON 16 → 20']); assert.equal(r.hp, 7 + 5 + 19 * 2);
+  r = up('Monk', { dex: 20, wis: 15 }); assert.deepEqual([r.d.ab.dex.total, r.d.ab.wis.total, over(r.s2.resist), r.b.ab.dex.total, r.b.ab.wis.total], [24, 19, 'dexterity score changes to 24', 24, 19]);
+});
+t('Epic Boon เกิน 20 แล้วอัปต่อ: ข้อความเดิมในช่องซ่อนถูกแทน ไม่ซ้อนกัน และ Resistance เดิมอยู่ครบ', () => {
+  const S = makeSim(db, 1), T = S.fresh(hero('Monk', 19, { dex: 20 })); setCell(T.tabs, 'Additional!AR80', 'resistance to fire damage~dexterity score changes to 21'); setCell(T.tabs, 'v2.1!C21', 21);
+  const s = S.read(T), a = stateOf(db, s); assert.equal(a.d.ab.dex.total, 21); const p = levelPlan(db, s, a.st, a.d, addLevel(a.st, 'Monk')); assert.equal(p.changes.find(c => c.cell === 'Additional!AR80').to, 'resistance to fire damage~dexterity score changes to 25'); assert(!p.diff.some(x => x.kind === 'Resistance'));
+});
+t('Prone Defense ไม่ลงช่องที่สูตรหาคำว่า defense และ Feature ที่ซ้อนใน Feature มี Note', () => {
+  const st = hero('Ranger', 2, {}, x => { x.levels[1].fightingStyle = { ...R.featPickerItems(db, ['fightingStyles']).find(f => /Prone Defense/.test(f.label)).feat }; }), d = R.derive(db, st), v = build21Payload(db, st, d, null).cells['v2.1']; assert.equal(v.AR62, ''); assert(Object.values(v).includes('Prone Defense') || Object.values(v).some(x => /Prone Defense$/.test(x)));
+  const T = makeSim(db, 1).fresh(st), back = stateOf(db, makeSim(db, 1).read(T)); assert(back.d.feats.some(f => f.name === 'Prone Defense'));
+  const z = hero('Sorcerer', 3, {}, x => { x.levels[2].subclass = 'Spellfire'; }), n = featureNotes(db, z, R.derive(db, z)); assert(n.bolsteringflames && n.radiantfire);
+});
+t('HP ปัจจุบันเพิ่มเท่ากับ HP สูงสุดที่เพิ่ม ช่องว่างไม่ถูกเติม', () => {
+  const S = makeSim(db, 1), go = v => { const T = S.fresh(hero('Fighter', 1)); if (v !== '') setCell(T.tabs, 'v2.1!R17', v); const s = S.read(T), a = stateOf(db, s); return levelPlan(db, s, a.st, a.d, addLevel(a.st, 'Fighter')).changes.find(c => c.cell === 'v2.1!R17')?.to; }; assert.equal(go(5), 13); assert.equal(go(''), undefined);
+});
 console.log(`ผ่านครบ ${n} ข้อ`);

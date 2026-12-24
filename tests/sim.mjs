@@ -43,6 +43,7 @@ function answer(s, st0, d0, st, want = {}) {
     const one = pick(ok); if (a.detail) { const h = a.detail(one); assert(h && !/undefined|\[object|\{[@#]/.test(h), 'คำอธิบายเพี้ยน ' + a.key + ' ' + one.id); }
     if (a.key === 'species') { const q = a.items.find(q => q.data.version === answer.sp.version && q.data.option === answer.sp.option); if (q) { a.set([q.id]); continue; } }
     if (want[a.key]) { a.set([want[a.key]]); continue; }
+    if (a.key === 'feat' && /Epic Boon/.test(a.title) && rnd(2)) { const q = ok.filter(x => /^Boon of/.test(x.label)); if (q.length) { a.set([pick(q).id]); continue; } }
     const keep = a.prep || a.key === 'wild' ? a.picked.slice(0, a.count) : a.picked, more = []; while (keep.length + more.length < a.count && ok.length) more.push(ok.splice(rnd(ok.length), 1)[0].id); a.set([...keep, ...more]); if (a.count > 1 && !a.min && a.count <= 2) done.add(a.key);
   }
   assert.fail('ถามไม่จบ');
@@ -52,7 +53,7 @@ const same = (a, b, what, was = []) => { const A = [...new Set(a.map(norm))].sor
 /** ตัวละคร Level 0 สุ่ม Species และ Background */
 function blank(name = 'T') {
   const st = R.newCharacter(); st.name = name; st.species.sheet = pick(db.campaign.species).sheet; const sp = db.campaign.species.find(q => q.sheet === st.species.sheet); if (sp.chooseVersion) st.species.version = pick(R.speciesVersions(db, sp))?._versionName || ''; if (sp.options?.length) st.species.option = pick(sp.options).option; st.background.sheet = pick(db.campaign.backgrounds).sheet;
-  answer.sp = { version: st.species.version, option: st.species.option }; for (const k of AB) st.base[k] = 14; st.languages = ['Dwarvish', 'Elvish']; return st;
+  answer.sp = { version: st.species.version, option: st.species.option }; for (const k of AB) st.base[k] = [14, 14, 16, 18, 20][rnd(5)]; st.languages = ['Dwarvish', 'Elvish']; return st;
 }
 /** หลังอัปเวล: Sheet (s2) ต้องตรงกับที่ engine คิด (D) และสิ่งที่ไม่ได้แก้ต้องอยู่ครบ */
 function check(s, s2, st, D, p, d0) {
