@@ -7,6 +7,7 @@ keep_vars = true
 
 [vars]
 SITE_URL = "https://paxbuked.github.io/halcyon-desk/"
+BUILDER_URL = "https://paxbuked.github.io/Halcyon-Chronicle-Character-Builder/" # ล็อกอินจาก Character Builder แล้วกลับไปที่นี่
 GUILD_ID = "1544425759861375116"
 DISCORD_CLIENT_ID = "1580537067199537214"
 DM_ROLE_ID = "1571772077281906708"

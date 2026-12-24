@@ -78,7 +78,8 @@ async function tabIds(env, id) {
   if (!IDS.has(id)) { const j = await g(env, `${S(id)}?fields=${encodeURIComponent('sheets.properties(sheetId,title)')}`); if (IDS.size > 500) IDS.clear(); IDS.set(id, Object.fromEntries(j.sheets.map(s => [s.properties.title, s.properties.sheetId]))); }
   return IDS.get(id);
 }
-export async function writeCells(env, id, changes) {
+/** own: ใส่ตัวละครใหม่จาก Character Builder = ข้ามช่องที่เป็นสูตร และจดว่าใครให้กรอก ช่องไหน ค่าเดิมคืออะไร เพื่อกรอกใหม่ได้ */
+export async function writeCells(env, id, changes, own) {
   checkChanges(changes); if (!changes.length) return { n: 0 };
   // อ่านทีละ 250 ช่อง ลิงก์จะได้ไม่ยาวเกิน (Google ให้บัญชีบอทอ่านได้ 60 ครั้งต่อนาที รวมทุกคน จึงอ่านให้น้อยครั้ง) / values:batchGet คืนผลตามลำดับที่ขอ
   const got = new Map();
@@ -86,6 +87,7 @@ export async function writeCells(env, id, changes) {
     const part = changes.slice(i, i + 250), j = await g(env, `${S(id)}/values:batchGet?${q(part.map(c => c.cell))}&valueRenderOption=FORMULA`);
     part.forEach((c, n) => { if (j.valueRanges?.[n]) got.set(c.cell, j.valueRanges[n].values?.[0]?.[0] ?? ''); });
   }
+  if (own) changes = changes.filter(c => { const v = got.get(c.cell); return !(typeof v === 'string' && v.startsWith('=') && !SUM.test(v)); });
   const clash = [];
   for (const c of changes) {
     if (!got.has(c.cell)) bad('google', 502);
@@ -105,9 +107,21 @@ export async function writeCells(env, id, changes) {
     if (c.head !== undefined) { fields.push('userEnteredFormat.textFormat.bold', 'userEnteredFormat.textFormat.foregroundColor', 'userEnteredFormat.textFormat.foregroundColorStyle'); if (c.head) { const ink = { red: 67 / 255, green: 67 / 255, blue: 67 / 255 }; cell.userEnteredFormat = { ...cell.userEnteredFormat, textFormat: { bold: true, foregroundColor: ink, foregroundColorStyle: { rgbColor: ink } } }; } }
     return { updateCells: { rows: [{ values: [cell] }], fields: fields.join(','), start: { sheetId: gid[tab], rowIndex: +row - 1, columnIndex: colNum(col) - 1 } } };
   });
+  if (own) {
+    const was = own.tag?.cells || {}, cells = Object.fromEntries(changes.filter(c => !c.undo).map(c => [c.cell, was[c.cell] ?? got.get(c.cell)])), metadataValue = JSON.stringify({ uid: own.uid, cells });
+    requests.push(own.tag ? { updateDeveloperMetadata: { dataFilters: [{ developerMetadataLookup: { metadataId: own.tag.id } }], developerMetadata: { metadataValue }, fields: 'metadataValue' } } : { createDeveloperMetadata: { developerMetadata: { metadataKey: MAKER, metadataValue, location: { spreadsheet: true }, visibility: 'DOCUMENT' } } });
+  }
   try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); throw e; }
   return { n: changes.length };
 }
+const MAKER = 'halcyonMaker';
+/** ใครเป็นคนให้ Tally กรอก Sheet นี้จาก Character Builder → { id, uid, cells: { ช่อง: ค่าก่อนกรอก } } หรือ null */
+export async function maker(env, id) {
+  const j = await g(env, `${S(id)}?fields=${encodeURIComponent('developerMetadata(metadataId,metadataKey,metadataValue)')}`), m = (j.developerMetadata || []).find(x => x.metadataKey === MAKER); if (!m) return null;
+  try { return { id: m.metadataId, ...JSON.parse(m.metadataValue) }; } catch { return null; }
+}
+/** เปิดให้ทุกคนที่มีลิงก์ดูได้หรือยัง (Avrae กับ DM ต้องเปิดได้) null = ดูไม่ได้ */
+export async function isOpen(env, id) { try { const j = await g(env, `https://www.googleapis.com/drive/v3/files/${id}?fields=permissions(type)&supportsAllDrives=true`); return Array.isArray(j.permissions) ? j.permissions.some(p => p.type === 'anyone') : null; } catch { return null; } }
 const META = 'halcyonFormulas', MAIN = ['v2.1', 'Additional', 'Inventory'], TOGETHER = { 'v2.1!AX26': 'ability check', 'v2.1!AY26': 'ability check' };
 /**
  * อัปเดตสูตรให้เท่าต้นฉบับล่าสุด (worker/formulas.js) ไฟล์จดเลขรุ่นไว้ในตัวเอง ตรงกันแล้ว = จบใน 1 คำขอ ไม่อ่านและไม่เขียนสูตร

@@ -7,7 +7,7 @@
 import { Err, bad } from './err.js';
 import { login, callback, verify, sign } from './auth.js';
 import { registry, forget } from './registry.js';
-import { readTabs, readGrey, fileInfo, writeCells, syncFormulas, checkChanges, readCell, keyOf } from './google.js';
+import { readTabs, readGrey, fileInfo, writeCells, syncFormulas, checkChanges, readCell, keyOf, maker, isOpen } from './google.js';
 import { post, hasHook, hookInfo, linkCard } from './discord.js';
 import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
 import { levelText } from '../js/leveltext.js';
@@ -120,10 +120,30 @@ async function linkCards(env, { thread, dry } = {}) {
   return { list };
 }
 
+const TEMPLATE = '1BovEnx3LzxSikurexhgv2w6vnf82ww7dCgHxR1YVC6s';
+/**
+ * Character Builder: กรอกตัวละครใหม่ลงสำเนา GSheet 2.1 ที่ผู้เล่นแชร์ให้บอท
+ * ลงได้เฉพาะ Sheet ว่าง หรือ Sheet ที่คนเดียวกันเคยให้กรอกและยังไม่อยู่ในทะเบียน (แก้ตามที่ DM ขอ)
+ */
+async function newSheet(env, user, b) {
+  const id = sheetId(b.link) || bad('bad_link'); if (id === TEMPLATE) bad('is_template', 409);
+  checkChanges(b.changes); if (!b.changes.some(c => c.cell === 'v2.1!C6' && String(c.to).trim())) bad('no_name');
+  if ((await registry(env, true)).some(r => r.sheet === id)) bad('in_use', 409);
+  let f; try { f = await fileInfo(env, id); } catch (e) { if (['sheet_gone', 'sheet_private'].includes(e.code)) bad('not_editor', 409); throw e; }
+  if (!f.editor) bad('not_editor', 409);
+  const s = parseSheet(await readTabs(env, id)) || bad('not_21', 409), tag = await maker(env, id), mine = tag?.uid === user.uid;
+  if (!mine && (s.name || s.cls || s.species || s.spells.length || s.items.length)) bad('not_blank', 409);
+  if (mine && !b.again) bad('ask_again', 409);
+  const next = new Set(b.changes.map(c => c.cell)), clean = !mine ? [] : Object.entries(tag.cells || {}).filter(([c]) => !next.has(c)).map(([cell, was]) => ({ cell, from: null, to: ['string', 'number'].includes(typeof was) ? was : '', undo: true, note: '', ...(/^(v2\.1!(C|P|AC)(59|6\d|7\d|8[0-4]))$/.test(cell) ? { head: false } : {}), ...(REST.has(cell) && !/!(C|P|AC)(59|6\d|7\d|8[0-4])$|!R/.test(cell) ? { fill: 'none' } : {}) }));
+  const list = b.changes.map(c => ({ cell: c.cell, from: null, to: c.to, note: c.note ?? (mine ? '' : undefined), fill: c.fill ?? (mine && tag.cells?.[c.cell] !== undefined && REST.has(c.cell) && !/!(C|P|AC)(59|6\d|7\d|8[0-4])$|!R/.test(c.cell) ? 'none' : undefined), head: c.head }));
+  await writeCells(env, id, [...list, ...clean], { uid: user.uid, tag: mine ? tag : null });
+  let hp = null; try { const n = parseSheet(await readTabs(env, id)); hp = n && { name: n.name, cls: n.cls, hp: n.hp, ac: n.ac }; } catch { /* กรอกไปแล้ว */ }
+  return { ok: true, link: `https://docs.google.com/spreadsheets/d/${id}/edit`, open: await isOpen(env, id), sheet: hp };
+}
+
 /** DM ตรวจว่าต่อครบทุกระบบ */
 async function setup(env) {
   const one = async f => { try { return { ok: true, note: await f() }; } catch (e) { return { ok: false, code: e.code || 'server' }; } };
-  const TEMPLATE = '1BovEnx3LzxSikurexhgv2w6vnf82ww7dCgHxR1YVC6s';
   return {
     notion: await one(async () => { const r = await registry(env, true); return `${r.length} แถว เป็น GSheet 2.1 ${r.filter(x => x.type === 'GSheet 2.1').length} แถว`; }),
     key: await one(async () => keyOf(env).client_email),
@@ -149,7 +169,7 @@ async function testWrite(env, user, link) {
 
 async function route(req, env, u, user) {
   const p = u.pathname.split('/').filter(Boolean);
-  if (p[0] === 'me') return { user: user ? { name: user.name, avatar: user.avatar, dm: !!user.dm } : null };
+  if (p[0] === 'me') return { user: user ? { name: user.name, avatar: user.avatar, dm: !!user.dm } : null, bot: user ? keyOf(env).client_email : '' };
   if (!user) bad('login', 401);
   if (req.method === 'GET' && p[0] === 'chars' && !p[1]) { const rows = await registry(env); return { list: rows.filter(r => r.thread).map(r => pub(r, user, rows)) }; }
   if (req.method === 'GET' && p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && !p[2]) return character(env, user, p[1], u.searchParams.has('fresh'));
@@ -162,6 +182,7 @@ async function route(req, env, u, user) {
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
     if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return b.kind === 'fill' ? fill(env, p[1], b) : save(env, p[1], b, ''); }
+    if (p[0] === 'new') return newSheet(env, user, b);
     if (p[0] === 'cards') return user.dm ? linkCards(env, { thread: b.thread, dry: b.dry !== false }) : bad('forbidden', 403);
     if (p[0] === 'post') return repost(env, b.token);
   }
