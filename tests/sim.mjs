@@ -35,6 +35,8 @@ function answer(s, st0, d0, st, want = {}) {
   for (let i = 0; i < 90; i++) {
     const { asks } = asksOf(db, s, st0, d0, st), key = a => a.key, bad = asks.filter(a => new Set(a.items.map(q => q.id)).size < a.items.length); assert(!bad.length, 'รายการซ้ำใน ' + bad.map(key));
     for (const a of asks) if (/undefined|\[object|NaN/.test(a.title + (a.hint || '') + a.items.slice(0, 40).map(q => q.label + (q.sub || '')).join())) assert.fail('ข้อความเพี้ยน ' + a.key);
+    // AUDIT=1: เปิดคำอธิบายของทุกตัวเลือกที่ผู้เล่นมีสิทธิ์เห็น ไม่ใช่แค่ตัวที่สุ่มได้
+    if (makeSim.audit) for (const a of asks) if (a.detail) for (const q of a.items) { const id = a.key.replace(/[\d|:.].*$/, '') + '|' + q.id; if (makeSim.audit.has(id)) continue; let h = ''; try { h = a.detail(q) || ''; } catch (e) { h = 'ล้ม ' + e.message; } const plain = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); makeSim.audit.set(id, /undefined|\[object|NaN|\{[@#=]|^ล้ม/.test(h) ? 'เพี้ยน: ' + plain.slice(0, 160) : plain.length < q.label.length + 40 ? 'สั้น: ' + plain : ''); }
     const done = answer.done, a = asks.find(q => !done.has(q.key) && (q.soft ? rnd(4) === 0 : true) || (!q.soft && q.picked.length < q.count && !done.has(q.key + '!'))); if (!a) { return asks; }
     done.add(done.has(a.key) ? a.key + '!' : a.key); for (const q of asks) if (q.soft) done.add(q.key);
     let ok = a.items.filter(q => !q.off && !q.warn && !a.picked.includes(q.id)); if (!ok.length) ok = a.items.filter(q => !q.off && !a.picked.includes(q.id)); if (!ok.length) continue;

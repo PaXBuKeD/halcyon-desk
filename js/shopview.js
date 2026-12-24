@@ -1,5 +1,5 @@
 // หน้าร้านค้า: เลือกของที่ซื้อและขาย แล้วเขียนลง Inventory ทีเดียว Tally โพสต์ลง thread
-import { call, MSG } from './api.js';
+import { save, SAVED, MSG } from './api.js';
 import { openPicker } from './picker.js';
 import { postBox } from './postbox.js';
 import { goodsItem, goodsHtml, ownItem, ownHtml } from './items.js';
@@ -56,9 +56,9 @@ export function shopView(box, r, path, db) {
     dlg.querySelector('#sv').onclick = async ev => {
       if (busy) return; busy = true; const b = ev.target; b.disabled = true; b.textContent = 'กำลังบันทึก…';
       try {
-        const n = await call('POST', path + '/save', { kind: 'trade', log, stamp: stamp(s), notes }), worn = [...s.gear, ...s.attacks.map(a => a.name)].map(x => x.toLowerCase());
+        const n = await save(path, { kind: 'trade', log, stamp: stamp(s), notes }), worn = [...s.gear, ...s.attacks.map(a => a.name)].map(x => x.toLowerCase());
         last = { post: n.post, after: p.after, worn: p.gone.filter(g => worn.includes(g.toLowerCase())), gear: log.some(l => l.act === 'buy' && /^(อาวุธ|ปืน|เกราะ)/.test(l.id)) }; cart = []; dirty = false; dlg.close();
-        if (!n.sheet) { const again = await call('GET', path).catch(() => null); if (!again?.sheet) { box.innerHTML = result() + '<p><button data-do="fresh">โหลดหน้าใหม่</button></p>'; return; } n.sheet = again.sheet; }
+        if (!n.sheet) { box.innerHTML = result() + SAVED; return; }
         r = { ...r, sheet: n.sheet }; s = n.sheet; draw(); scrollTo(0, 0);
       } catch (e) {
         if (!e.code) console.error(e); dlg.querySelector('#se').textContent = e.message + (e.code === 'network' ? ' ตรวจใน Sheet และ thread ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); b.disabled = e.code === 'changed'; b.textContent = post ? 'บันทึกและโพสต์' : 'บันทึกลง Sheet';

@@ -1,6 +1,6 @@
 // ทดสอบกับ Google Sheets จริงผ่านเว็บจริง (DM เท่านั้น ไฟล์ต้องมีคำว่า TEST ในชื่อ)
 // เปิดเว็บ ล็อกอิน แล้วพิมพ์ใน Console: (await import('./tests/live.mjs')).run('ID ของไฟล์ TEST', { list: [['Druid', 'Land', 5]], seed: 1 })
-import { call } from '../js/api.js';
+import { call, save } from '../js/api.js';
 import { rules } from '../js/restview.js';
 import { norm } from '../js/rules/data.js';
 import * as R from '../js/rules/rules.js';
@@ -19,7 +19,7 @@ export function sample(db, { per = 3, multi = 6, seed = 1, levels = [1, 2, 3, 4,
   for (let i = 0; i < multi; i++) { const a = pick(db.campaign.classes).name, b = pick(db.campaign.classes.filter(c => c.name !== a)).name; list.push([a, pick(subs(a)), 5 + rnd(9), b]); } return list;
 }
 /** Google ให้อ่านได้ 60 ครั้งต่อนาที เต็มแล้วรอ */
-async function api(method, path, body) { for (let i = 0; ; i++) try { return await call(method, path, body); } catch (e) { if (e.code !== 'google_busy' || i > 5) throw e; out.busy++; await wait(15000); } }
+async function api(method, path, body) { for (let i = 0; ; i++) try { return await (/\/save$/.test(path) ? save(path.replace(/\/save$/, ''), body) : call(method, path, body)); } catch (e) { if (e.code !== 'google_busy' || i > 5) throw e; out.busy++; await wait(15000); } }
 export const out = { log: [], bugs: [], ran: {}, busy: 0, done: false, now: '' };
 const bug = (who, what) => { out.bugs.push(`${who} | ${what}`); };
 const count = k => { out.ran[k] = (out.ran[k] || 0) + 1; };

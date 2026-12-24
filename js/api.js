@@ -34,6 +34,13 @@ export async function call(method, path, body) {
   if (!r.ok) { if (j.error === 'login') ls.del('hd_token'); throw new ApiError(j.error, j.cells); }
   return j;
 }
+/** บันทึก ถ้าเขียนแล้วแต่อ่าน Sheet กลับมาไม่ทัน (โควตา Google เต็ม) รอแล้วอ่านใหม่ให้เอง คืนค่าไม่มี sheet = อ่านไม่ได้จริง ๆ แต่บันทึกไปแล้ว */
+export async function save(path, body) {
+  const n = await call('POST', path + '/save', body);
+  for (const ms of [1000, 8000, 20000]) { if (n.sheet) break; await new Promise(f => setTimeout(f, ms)); const again = await call('GET', path).catch(() => null); if (again?.sheet) Object.assign(n, { sheet: again.sheet, editor: again.editor }); }
+  return n;
+}
+export const SAVED = '<section class="link"><h2>บันทึกลง Sheet แล้ว</h2><p>ยังอ่าน Sheet กลับมาไม่ได้ โหลดหน้าใหม่เพื่อดูผล ไม่ต้องบันทึกซ้ำ</p><p><button data-do="fresh">โหลดหน้าใหม่</button></p></section>';
 export function login() {
   const n = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   try { sessionStorage.setItem('hd_n', n); sessionStorage.setItem('hd_back', location.hash); } catch { /* */ }

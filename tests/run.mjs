@@ -16,6 +16,7 @@ const rt = s => ({ rich_text: [{ plain_text: s }] });
 const row = (i, name, uid, id, type = 'GSheet 2.1') => ({ properties: { 'ชื่อตัวละคร': { title: [{ plain_text: name }] }, 'ผู้เล่น': rt('@' + uid), 'Discord ID': rt(uid), 'Class / Level': rt('Cleric 5'), 'ประเภท Sheet': { select: { name: type } }, 'สถานะ': { select: { name: 'Active' } }, 'ลิงก์ Sheet': { url: id && `https://docs.google.com/spreadsheets/d/${id}/edit` }, Thread: { url: 'https://discord.com/channels/1/' + T(i) }, 'ภาพการ์ด': { url: null } } });
 const pages = [[row(1, 'Maren', 'u1', ID('a')), row(2, 'Priv', 'u1', ID('b')), row(3, 'View', 'u1', ID('c'))], [row(4, 'Old', 'u2', ID('d'), 'Sheet เก่า'), row(5, 'S1', 'u1', ID('f')), row(6, 'S2', 'u2', ID('f')), row(7, 'Bey', 'u1', '', 'D&D Beyond')]];
 const hook = { sent: [], fail: 0, room: 'forum' }, calls = []; let member = { roles: [], user: { id: 'u1', username: 'one' } }, api = '';
+let quota = null; const later = globalThis.setTimeout; globalThis.setTimeout = f => later(f, 0);
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s }); calls.push([init.method || 'GET', u.pathname]);
   if (u.host === 'oauth2.googleapis.com') { const [h, p, s] = init.body.get('assertion').split('.'); assert(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', kp.publicKey, Buffer.from(s, 'base64url'), Buffer.from(h + '.' + p))); return J({ access_token: 'at', expires_in: 3600 }); }
@@ -23,6 +24,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.host === 'discord.com' && u.pathname.includes('/webhooks/')) { if (init.method !== 'POST') return J({ channel_id: hook.room, name: 'Tally' }); hook.sent.push({ thread: u.searchParams.get('thread_id'), ...JSON.parse(init.body) }); return hook.fail ? J({ code: 1 }, hook.fail) : J({ id: '1' }); }
   if (u.host === 'discord.com') return u.pathname.endsWith('/token') ? J({ access_token: 'd' }) : J(member);
   assert.equal(init.headers.Authorization, 'Bearer at');
+  if (quota && quota(u, init)) return J({ error: { status: 'RESOURCE_EXHAUSTED' } }, 429);
   if (api) return J({ error: { message: api } }, 403);
   const id = /\/(?:spreadsheets|files)\/([\w-]+)/.exec(u.pathname)[1], f = files[id]; if (!f) return J({}, 404);
   if (u.host === 'www.googleapis.com') return f.locked ? J({}, 404) : J({ name: f.name, capabilities: { canEdit: f.editor } });
@@ -119,5 +121,11 @@ await t('ใส่ตัวละครทั้งชุดได้เฉพ�
   const D = { as: 'u9', dm: true, method: 'POST', body: { kind: 'fill', changes: [{ cell: 'v2.1!T7', from: null, to: 'Elf' }] } };
   assert.equal((await req('/sheets/' + ID('e') + '/save', { ...D, dm: false })).error, 'forbidden'); assert.equal((await req('/sheets/' + ID('a') + '/save', D)).error, 'not_test'); env.LIVE = 'on'; assert.equal((await req('/chars/' + T(1) + '/save', { ...D, as: 'u1' })).error, 'bad_kind'); env.LIVE = 'off';
   assert.equal((await req('/sheets/' + ID('e') + '/save', D)).sheet.species, 'Elf'); files[ID('e')].cells['v2.1'].U16 = '=1+A1'; assert.equal((await req('/sheets/' + ID('e') + '/save', { ...D, body: { kind: 'fill', changes: [{ cell: 'v2.1!U16', from: null, to: 5 }] } })).error, 'formula');
+});
+await t('โควตา Google เต็ม: ลองใหม่เอง เขียนไปแล้วต้องไม่ตอบว่าไม่สำเร็จ และยังไม่เขียนต้องไม่ตอบว่าสำเร็จ', async () => {
+  mk(ID('e'), 'Maren TEST copy', true); const c = files[ID('e')].cells['v2.1'], go = to => req('/sheets/' + ID('e') + '/save', { as: 'u9', dm: true, method: 'POST', body: { kind: 'rest', changes: [{ cell: 'v2.1!D102', from: c.D102, to }] } });
+  let n = 0; quota = u => u.pathname.endsWith(':batchUpdate') && n++ < 2; let r = await go('Bane'); assert.equal(r.s, 200); assert(r.sheet.spells.some(x => x.name === 'Bane')); assert.equal(n, 3);
+  let wrote = false; quota = u => { if (u.pathname.endsWith(':batchUpdate')) { wrote = true; return false; } return wrote; }; r = await go('Bless'); assert.deepEqual([r.s, r.reload, c.D102], [200, true, 'Bless']);
+  quota = () => true; r = await go('Sleep'); assert.deepEqual([r.s, r.error, c.D102], [503, 'google_busy', 'Bless']); quota = null;
 });
 console.log(`ผ่านครบ ${n} ข้อ`);

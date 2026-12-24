@@ -1,5 +1,5 @@
 // หน้าอัปเวล: เลือก Class ตอบคำถามของ Level ใหม่ ดูสิ่งที่เปลี่ยน แล้วเขียนลง Sheet ทีเดียว
-import { call, MSG } from './api.js';
+import { save, SAVED } from './api.js';
 import { openPicker } from './picker.js';
 import { renderEntries } from './rules/render.js';
 import { featureNotes } from './rules/sheet.js';
@@ -65,8 +65,8 @@ export function levelView(box, r, path, db) {
     dlg.querySelector('#sv').onclick = async ev => {
       if (busy) return; busy = true; const b = ev.target, label = b.textContent; b.disabled = true; b.textContent = 'กำลังบันทึก…';
       try {
-        const was = s.hp, n = await call('POST', path + '/save', { kind: 'level', from: s.cls, changes: plan.changes, dt, picks: P, hpUp: plan.sum.hp - s.hp }); dirty = false; dlg.close();
-        if (!n.sheet) n.sheet = (await call('GET', path).catch(() => null))?.sheet; if (!n.sheet) { box.innerHTML = '<section class="link"><h2>บันทึกลง Sheet แล้ว</h2><p>อ่าน Sheet กลับมาไม่ได้ โหลดหน้าใหม่เพื่อดูผล</p><p><button data-do="fresh">โหลดหน้าใหม่</button></p></section>'; return; }
+        const was = s.hp, n = await save(path, { kind: 'level', from: s.cls, changes: plan.changes, dt, picks: P, hpUp: plan.sum.hp - s.hp }); dirty = false; dlg.close();
+        if (!n.sheet) { box.innerHTML = SAVED; return; }
         r = { ...r, sheet: n.sheet }; s = n.sheet; last = { post: n.post, was }; start(); draw(); scrollTo(0, 0);
       } catch (e) { if (!e.code) console.error(e); dlg.querySelector('#se').textContent = e.message + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : '') + (e.code === 'network' ? ' ตรวจใน Sheet และ thread ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); b.disabled = e.code === 'changed'; b.textContent = label; } finally { busy = false; }
     };

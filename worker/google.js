@@ -25,9 +25,11 @@ async function token(env) {
   const j = await r.json(); cache = { id: k.private_key_id, token: j.access_token, exp: now + (j.expires_in || 3600) };
   return cache.token;
 }
-async function g(env, url, init = {}) {
+async function g(env, url, init = {}, again = [2000, 5000, 10000]) {
   const r = await fetch(url, { ...init, headers: { Authorization: 'Bearer ' + await token(env), ...(init.body ? { 'Content-Type': 'application/json' } : {}) } });
   if (r.ok) return r.json();
+  // โควตาเต็ม = Google ยังไม่ได้ทำคำขอนี้ รอแล้วส่งใหม่ได้ ไม่เขียนซ้ำ
+  if (r.status === 429 && again.length) { await new Promise(f => setTimeout(f, again[0])); return g(env, url, init, again.slice(1)); }
   const t = await r.text(); console.error('google ' + r.status + ' ' + t.slice(0, 300));
   if (/SERVICE_DISABLED|accessNotConfigured|has not been used in project/.test(t)) bad('google_api', 503);
   if (r.status === 429) bad('google_busy', 503);

@@ -8,6 +8,7 @@ import { stateOf, addLevel, levelPlan } from '../js/levelup.js';
 import { makeSim, assert } from './sim.mjs';
 const db = await loadAll(JSON.parse(fs.readFileSync(new URL('../js/rules/campaign.json', import.meta.url)))); await loadCompanions(db);
 const [ROUNDS = 1, SEED = 7, ONLY = ''] = process.argv.slice(2), { rnd, pick, blank, go, stub, fresh, read, write, calc, check } = makeSim(db, SEED);
+if (process.env.AUDIT) makeSim.audit = new Map();
 let ran = 0; const fails = new Map(), skip = new Map();
 const subs = db.campaign.classes.flatMap(c => R.campSubclasses(db, c.name).map(q => [c.name, q.sheet])).filter(([c]) => !ONLY || c === ONLY);
 const t0 = Date.now();
@@ -26,4 +27,4 @@ const st00 = blank(), z = R.derive(db, st00), st1 = addLevel(st00, cls); go(stub
   } catch (e) { fails.set(`${id} L${where}`, e.message.split('\n')[0].slice(0, 260)); if (process.env.TRACE) console.log(e.stack); }
 }
 console.log(`อัป ${ran} ครั้ง จาก ${subs.length} Subclass ใน ${Math.round((Date.now() - t0) / 1000)} วินาที / หยุดเพราะช่องใน Sheet เต็ม ${skip.size}`);
-for (const [k, v] of fails) console.log('✕', k, v); if (process.env.NOTES) console.log('ไม่มี Note', [...(globalThis.noNote || [])].slice(0, 60)); if (fails.size) process.exit(1); console.log('ผ่าน');
+for (const [k, v] of fails) console.log('✕', k, v); if (process.env.NOTES) console.log('ไม่มี Note', [...(globalThis.noNote || [])].slice(0, 60)); if (makeSim.audit) { const b = [...makeSim.audit].filter(x => x[1]); console.log(`เปิดคำอธิบาย ${makeSim.audit.size} ตัวเลือก ไม่ครบ ${b.length}`); b.forEach(x => console.log('  ', x[0], '→', x[1])); } if (fails.size) process.exit(1); console.log('ผ่าน');

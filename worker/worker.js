@@ -82,7 +82,7 @@ async function save(env, id, body, thread) {
   checkChanges(body.changes); if (!body.changes.length) bad('no_change'); if (!body.changes.every(c => REST.has(c.cell))) bad('bad_cells');
   if (!parseSheet(await readTabs(env, id))) bad('not_21', 409);
   await writeCells(env, id, body.changes);
-  return open(env, id);
+  return reopen(env, id);
 }
 /** ใส่ตัวละครจาก Character Builder ทั้งชุด ใช้ได้กับไฟล์ TEST เท่านั้น (ทดสอบระบบกับสูตรจริงของ Sheet) */
 async function fill(env, id, body) {

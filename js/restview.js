@@ -1,5 +1,5 @@
 // หน้า Rest: เตรียม Spell และเปลี่ยนตัวเลือก แล้วเขียนลง Sheet
-import { call } from './api.js';
+import { save, SAVED } from './api.js';
 import { restModel, startPick, restPlan } from './rest.js';
 import { loadAll, norm } from './rules/data.js';
 import { crNum, crText } from './rules/wildshape.js';
@@ -11,7 +11,7 @@ let db = null, loading = null;
 /** โหลดข้อมูลกฎครั้งแรก (เก็บในเบราว์เซอร์ 7 วัน) */
 export function rules(onStep) {
   if (db) return Promise.resolve(db);
-  loading = loading || fetch('js/rules/campaign.json?v=14').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
+  loading = loading || fetch('js/rules/campaign.json?v=15').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
   loading.catch(() => { loading = null; }); return loading;
 }
 
@@ -84,7 +84,7 @@ export function restView(box, r, path, done) {
     dlg.showModal();
     dlg.querySelector('#sv').onclick = async ev => {
       if (busy) return; busy = true; ev.target.disabled = true; ev.target.textContent = 'กำลังบันทึก…';
-      try { const n = await call('POST', path + '/save', { kind: 'rest', changes: x.changes }); dirty = false; dlg.close(); done({ ...r, ...n }, x.diff); } catch (e) {
+      try { const n = await save(path, { kind: 'rest', changes: x.changes }); dirty = false; dlg.close(); if (!n.sheet) { box.innerHTML = SAVED; return; } done({ ...r, ...n }, x.diff); } catch (e) {
         dlg.querySelector('#se').textContent = e.message + (e.code === 'network' ? ' ตรวจใน Sheet ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); ev.target.disabled = e.code === 'changed'; ev.target.textContent = 'บันทึกลง Sheet';
       } busy = false;
     };
