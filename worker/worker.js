@@ -8,7 +8,7 @@ import { Err, bad } from './err.js';
 import { login, callback, verify, sign } from './auth.js';
 import { registry, forget } from './registry.js';
 import { readTabs, readGrey, fileInfo, writeCells, syncFormulas, checkChanges, readCell, keyOf } from './google.js';
-import { post, hasHook, hookInfo } from './discord.js';
+import { post, hasHook, hookInfo, linkCard } from './discord.js';
 import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
 import { levelText } from '../js/leveltext.js';
 import { parseSheet, sheetId, SPELLS, spellSlots, BAGS } from '../js/sheet21.js';
@@ -113,6 +113,13 @@ async function character(env, user, thread, fresh) {
   return { ...out, ...await open(env, row.sheet) };
 }
 
+/** ใส่ลิงก์เว็บบนการ์ดของตัวละคร GSheet 2.1 ที่ยังไม่มี (การ์ดที่ผู้เล่นอัปเดตเองข้อความจะถูกเขียนใหม่ จึงตรวจซ้ำตามเวลาใน wrangler.toml) */
+async function linkCards(env, { thread, dry } = {}) {
+  const rows = (await registry(env, true)).filter(r => r.type === 'GSheet 2.1' && r.thread && r.sheet && (!thread || r.thread === thread)), list = [];
+  for (const r of rows.slice(0, 40)) { let res; try { res = await linkCard(env, r.thread, dry); } catch (e) { res = e.code || 'server'; } list.push({ name: r.name, thread: r.thread, res }); }
+  return { list };
+}
+
 /** DM ตรวจว่าต่อครบทุกระบบ */
 async function setup(env) {
   const one = async f => { try { return { ok: true, note: await f() }; } catch (e) { return { ok: false, code: e.code || 'server' }; } };
@@ -155,6 +162,7 @@ async function route(req, env, u, user) {
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
     if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return b.kind === 'fill' ? fill(env, p[1], b) : save(env, p[1], b, ''); }
+    if (p[0] === 'cards') return user.dm ? linkCards(env, { thread: b.thread, dry: b.dry !== false }) : bad('forbidden', 403);
     if (p[0] === 'post') return repost(env, b.token);
   }
   return bad('not_found', 404);
@@ -174,4 +182,4 @@ async function handle(req, env) {
     console.error(e && e.stack); return json({ error: 'server' }, 500);
   }
 }
-export default { fetch: handle, _sign: sign, _forget: forget };
+export default { fetch: handle, scheduled: (e, env, ctx) => ctx.waitUntil(env.CARD_LINKS === 'on' ? linkCards(env) : Promise.resolve()), _sign: sign, _forget: forget };

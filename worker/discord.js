@@ -20,3 +20,25 @@ export async function hookInfo(env) {
   const j = await r.json(); if (String(j.channel_id) !== env.CHARACTER_FORUM) bad('hook_channel', 409);
   return `โพสต์ในชื่อ ${j.name || 'Webhook'}`;
 }
+
+/** การ์ดหัวโพสต์ = ข้อความแรกของ thread (ID เดียวกับ thread) แก้ได้เฉพาะโพสต์ที่ webhook ตัวนี้เป็นคนโพสต์ */
+const PAGE = env => env.SITE_URL + '#/c/', MARK = '🛠️ ';
+export const cardLine = (env, thread) => `${MARK}[**Halcyon Desk (Beta)**](<${PAGE(env)}${thread}>) อัปเวล Rest และซื้อขายของในเว็บ\n-# Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug รายงานได้เสมอที่ <#${env.BUG_CHANNEL}>`;
+export function withLink(env, thread, content) {
+  const lines = String(content || '').split('\n'), i = lines.findIndex(l => l.includes(PAGE(env)));
+  if (i >= 0) lines.splice(i, /^-# Beta /.test(lines[i + 1] || '') ? 2 : 1, cardLine(env, thread)); else lines.push(cardLine(env, thread));
+  return lines.join('\n').trim();
+}
+async function starter(env, thread, init) {
+  for (let i = 0; ; i++) {
+    const r = await fetch(`${url(env)}/messages/${thread}?thread_id=${thread}`, { ...init, headers: { 'User-Agent': UA, ...(init ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(9000) }); if (r.ok) return r.json();
+    const j = await r.json().catch(() => ({})); if (r.status === 429 && i < 3) { await new Promise(f => setTimeout(f, Math.min(5000, (Number(j.retry_after) || 1) * 1000 + 100))); continue; }
+    console.error(`card ${thread} ${r.status} ${j.code || ''}`); return bad(r.status === 404 ? 'card_not_ours' : 'post_failed', 502);
+  }
+}
+/** ใส่ลิงก์ในการ์ด: มีอยู่แล้ว = ไม่แก้ / dry = ดูอย่างเดียว */
+export async function linkCard(env, thread, dry) {
+  const m = await starter(env, thread), content = withLink(env, thread, m.content); if (content === (m.content || '').trim()) return 'same';
+  if (content.length > 2000) bad('card_long', 409); if (dry) return { from: m.content, to: content, embeds: (m.embeds || []).length, files: (m.attachments || []).length };
+  const n = await starter(env, thread, { method: 'PATCH', body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) }); return (n.attachments || []).length === (m.attachments || []).length && (n.embeds || []).length === (m.embeds || []).length ? 'added' : 'check';
+}

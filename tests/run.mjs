@@ -17,13 +17,14 @@ mk(ID('a'), 'Maren', true); mk(ID('b'), 'Private', false); files[ID('b')].locked
 const rt = s => ({ rich_text: [{ plain_text: s }] });
 const row = (i, name, uid, id, type = 'GSheet 2.1') => ({ properties: { 'ชื่อตัวละคร': { title: [{ plain_text: name }] }, 'ผู้เล่น': rt('@' + uid), 'Discord ID': rt(uid), 'Class / Level': rt('Cleric 5'), 'ประเภท Sheet': { select: { name: type } }, 'สถานะ': { select: { name: 'Active' } }, 'ลิงก์ Sheet': { url: id && `https://docs.google.com/spreadsheets/d/${id}/edit` }, Thread: { url: 'https://discord.com/channels/1/' + T(i) }, 'ภาพการ์ด': { url: null } } });
 const pages = [[row(1, 'Maren', 'u1', ID('a')), row(2, 'Priv', 'u1', ID('b')), row(3, 'View', 'u1', ID('c'))], [row(4, 'Old', 'u2', ID('d'), 'Sheet เก่า'), row(5, 'S1', 'u1', ID('f')), row(6, 'S2', 'u2', ID('f')), row(7, 'Bey', 'u1', '', 'D&D Beyond')]];
-const hook = { sent: [], fail: 0, room: 'forum' }, calls = []; let member = { roles: [], user: { id: 'u1', username: 'one' } }, api = '';
+const cards = {}; const hook = { sent: [], fail: 0, room: 'forum' }, calls = []; let member = { roles: [], user: { id: 'u1', username: 'one' } }, api = '';
 let quota = null; const later = globalThis.setTimeout; globalThis.setTimeout = f => later(f, 0);
 const column = (f, r) => { const [, tab, c, a, b] = /^'(.+)'!([A-Z]+)(\d+):[A-Z]+(\d+)$/.exec(r), v = []; for (let i = +a; i <= +b; i++) { const x = f.cells[tab]?.[c + i]; v.push(x == null || x === '' ? [] : [x]); } while (v.length && !v[v.length - 1].length) v.pop(); return v.length ? { values: v } : {}; };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s }); calls.push([init.method || 'GET', u.pathname]);
   if (u.host === 'oauth2.googleapis.com') { const [h, p, s] = init.body.get('assertion').split('.'); assert(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', kp.publicKey, Buffer.from(s, 'base64url'), Buffer.from(h + '.' + p))); return J({ access_token: 'at', expires_in: 3600 }); }
   if (u.host === 'api.notion.com') { assert.equal(init.headers.Authorization, 'Bearer nt'); const b = JSON.parse(init.body), i = b.start_cursor ? 1 : 0; return J({ results: pages[i], has_more: !i, next_cursor: i ? null : 'next' }); }
+  const cm = /\/messages\/(\d+)$/.exec(u.pathname); if (cm) { const c = cards[cm[1]]; assert.equal(u.searchParams.get('thread_id'), cm[1]); if (!c) return J({ code: 10008 }, 404); if (init.method === 'PATCH') { const b = JSON.parse(init.body); assert.deepEqual(Object.keys(b), ['content', 'allowed_mentions']); c.content = b.content; c.edits = (c.edits || 0) + 1; } return J(c); }
   if (u.host === 'discord.com' && u.pathname.includes('/webhooks/')) { if (init.method !== 'POST') return J({ channel_id: hook.room, name: 'Tally' }); hook.sent.push({ thread: u.searchParams.get('thread_id'), ...JSON.parse(init.body) }); return hook.fail ? J({ code: 1 }, hook.fail) : J({ id: '1' }); }
   if (u.host === 'discord.com') return u.pathname.endsWith('/token') ? J({ access_token: 'd' }) : J(member);
   assert.equal(init.headers.Authorization, 'Bearer at');
@@ -143,5 +144,11 @@ await t('สูตรรุ่นเก่า: อัปเดตเฉพาะ
 await t('อัปเดตสูตรไม่สำเร็จ หรือไม่ใช่ 2.1: บันทึกได้ตามปกติ และไม่แตะสูตร', async () => {
   mk(ID('g'), 'Formula TEST', true); const f = files[ID('g')], m = f.cells['v2.1']; quota = (u, i) => /createDeveloper/.test(i.body || ''); const r = await req('/sheets/' + ID('g') + '/save', { as: 'u9', dm: true, method: 'POST', body: { kind: 'rest', changes: [{ cell: 'v2.1!D102', from: m.D102, to: 'Bane' }] } }); quota = null; assert.equal(r.s, 200); assert.equal(m.D102, 'Bane'); assert.equal(f.meta, undefined);
   assert.equal(await syncFormulas(env, ID('d')), null); assert.equal(files[ID('d')].meta, undefined);
+});
+await t('ลิงก์บนการ์ด: ใส่เฉพาะ GSheet 2.1 ของเดิมอยู่ครบ รันซ้ำไม่แก้ซ้ำ การ์ดที่ไม่ใช่ของ webhook ข้าม และเฉพาะ DM สั่งได้', async () => {
+  env.BUG_CHANNEL = '99'; env.DISCORD_WEBHOOK = 'https://discord.com/api/webhooks/1/abc'; cards[T(1)] = { content: '# Maren\n📜 [Sheet](<https://x.test>)', embeds: [1], attachments: [1] }; cards[T(4)] = { content: 'เก่า' };
+  const go = (b, o = {}) => req('/cards', { as: 'u9', dm: true, method: 'POST', body: b, ...o }); assert.equal((await go({}, { dm: false })).error, 'forbidden');
+  let r = await go({}); assert.equal(cards[T(1)].edits, undefined); assert.match(r.list[0].res.to, /📜[^]*#\/c\/158/); r = await go({ dry: false }); assert.equal(r.list.find(x => x.thread === T(1)).res, 'added'); assert.equal(r.list.find(x => x.thread === T(2)).res, 'card_not_ours'); assert(cards[T(1)].content.startsWith('# Maren\n📜')); assert.equal(cards[T(4)].content, 'เก่า');
+  await go({ dry: false }); assert.equal(cards[T(1)].edits, 1); cards[T(1)].content = '# Maren ใหม่'; env.CARD_LINKS = 'on'; let w; worker.scheduled({}, env, { waitUntil: p => { w = p; } }); await w; assert.match(cards[T(1)].content, /^# Maren ใหม่\n🛠️ .*Beta/);
 });
 console.log(`ผ่านครบ ${n} ข้อ`);

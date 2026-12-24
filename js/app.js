@@ -10,7 +10,7 @@ addEventListener('formulas', e => toast(e.detail, 9000));
 let me = null, note = takeLogin(), find = '', turn = 0, guard = () => false, last = location.hash;
 
 function top() {
-  $('#top').innerHTML = `<a class="mark" href="#/">Halcyon <b>Desk</b></a><span class="beta">Beta</span>${me?.dm ? '<nav><a href="#/setup">ตรวจระบบ</a></nav>' : ''}<div class="who">${me ? `${me.avatar ? `<img src="${href(me.avatar)}" alt="">` : ''}<span>${esc(me.name)}${me.dm ? ' <em>DM</em>' : ''}</span>${DEMO ? '' : '<button class="ghost sm" data-do="logout">ออกจากระบบ</button>'}` : '<button class="main sm" data-do="login">เข้าสู่ระบบด้วย Discord</button>'}</div>${DEMO ? '<p class="demo">โหมดทดลอง: ตัวละครในหน้านี้เป็นตัวสมมติ</p>' : ''}`;
+  $('#top').innerHTML = `<a class="mark" href="#/">Halcyon <b>Desk</b></a><span class="beta">Beta</span>${me?.dm ? '<nav><a href="#/setup">ตรวจระบบ</a></nav>' : ''}<div class="who">${me ? `${me.avatar ? `<img src="${href(me.avatar)}" alt="">` : ''}<span>${esc(me.name)}${me.dm ? ' <em>DM</em>' : ''}</span>${DEMO ? '' : '<button class="ghost sm" data-do="logout">ออกจากระบบ</button>'}` : '<button class="main sm" data-do="login">เข้าสู่ระบบด้วย Discord</button>'}</div><p class="betabar">Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug <a href="${LINKS.bugs}" target="_blank" rel="noopener">รายงานได้เสมอใน Discord</a></p>${DEMO ? '<p class="demo">โหมดทดลอง: ตัวละครในหน้านี้เป็นตัวสมมติ</p>' : ''}`;
 }
 const err = e => `<section class="empty"><h2>${esc(e.message)}</h2><p><button data-do="again">ลองใหม่</button> <a href="#/">ตัวละครทั้งหมด</a></p></section>`;
 

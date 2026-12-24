@@ -12,7 +12,7 @@ input{font:inherit;color:var(--ink);background:#0c1a21;border:1px solid var(--li
 #top{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px;padding:9px 20px;background:var(--bg);border-bottom:1px solid var(--line)}
 .mark{font-size:1.3rem;color:var(--ink);text-decoration:none}.mark b{color:var(--brass);font-weight:400}.who{margin-left:auto;display:flex;align-items:center;gap:10px}.who img{width:30px;height:30px;border-radius:50%}.who em{font-style:normal;color:var(--brass);font-size:.8rem}
 .beta{font-size:.8rem;color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 7px;margin-left:-12px}
-.demo{flex-basis:100%;font-size:.86rem;color:var(--brass)}.load,.empty,.hello{padding:36px 0}.load{color:var(--mut)}.empty p,.hello p{margin:12px 0 20px}
+.demo,.betabar{flex-basis:100%;font-size:.86rem;color:var(--brass)}.load,.empty,.hello{padding:36px 0}.load{color:var(--mut)}.empty p,.hello p{margin:12px 0 20px}
 .sec{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;margin-top:40px}.sec input{max-width:320px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:18px}
 .card{display:flex;flex-direction:column;color:inherit;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}.card:hover{border-color:var(--brass)}.card h2{overflow-wrap:anywhere}.card .foot{margin-top:auto;padding-top:12px;display:flex;justify-content:space-between;gap:10px;color:var(--mut);font-size:.875rem}.off{background:none;border-style:dashed}
