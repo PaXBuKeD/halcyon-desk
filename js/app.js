@@ -57,7 +57,7 @@ async function char(n, id, tab, test, fresh) {
   const title = () => { const im = $('.hero img'); if (im) im.onerror = () => im.remove(); document.title = (s?.name || c.name) + ' · Halcyon Desk'; };
   if (tab === 'rest' && s) {
     $('#app').innerHTML = head(r, 'rest', url) + '<div id="rest-box"><p class="load">กำลังโหลดข้อมูล Spell และตัวเลือก… <span id="pc"></span></p></div>'; title();
-    const v = await import('./restview.js?v=3');
+    const v = await import('./restview.js');
     try { await v.rules(k => { const e = $('#pc'); if (e && n === turn) e.textContent = k + '%'; }); } catch (e) { console.error(e); throw Object.assign(new Error('โหลดข้อมูล Spell ไม่สำเร็จ ลองใหม่อีกครั้ง'), { code: 'data' }); }
     if (n !== turn) return; guard = v.unsaved;
     const show = (now, diff) => { v.restView($('#rest-box'), now, path, show); if (diff) { const d = document.createElement('section'); d.className = 'link okbox'; d.innerHTML = `<h2>✓ บันทึกลง Sheet แล้ว ${diff.length} รายการ</h2><p>พิมพ์ <code>!update</code> ให้ Avrae เพื่อดึงข้อมูลใหม่</p>`; $('#rest-box').prepend(d); scrollTo(0, 0); } };
