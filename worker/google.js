@@ -33,7 +33,8 @@ export async function g(env, url, init = {}, again = [2000, 5000, 10000]) {
   const r = await fetch(url, { ...init, headers: { Authorization: 'Bearer ' + await token(env), ...(init.body ? { 'Content-Type': 'application/json' } : {}) } });
   if (r.ok) return r.json();
   // โควตาเต็ม = Google ยังไม่ได้ทำคำขอนี้ รอแล้วส่งใหม่ได้ ไม่เขียนซ้ำ
-  if (r.status === 429 && again.length) { await new Promise(f => setTimeout(f, again[0])); return g(env, url, init, again.slice(1)); }
+  const read = !init.method || init.method === 'GET'; // Google สะดุดชั่วคราว (5xx): อ่านซ้ำได้ ส่วนการเขียนไม่ส่งซ้ำ เพราะอาจเขียนไปแล้ว
+  if ((r.status === 429 || (read && r.status >= 500)) && again.length) { await new Promise(f => setTimeout(f, again[0])); return g(env, url, init, again.slice(1)); }
   const t = await r.text(); console.error('google ' + r.status + ' ' + t.slice(0, 300));
   if (/SERVICE_DISABLED|accessNotConfigured|has not been used in project/.test(t)) bad('google_api', 503);
   if (r.status === 429) bad('google_busy', 503);
