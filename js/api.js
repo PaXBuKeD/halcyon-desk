@@ -30,6 +30,7 @@ async function demoCall(path, body) {
   return { char, bot: 'tally@example.iam.gserviceaccount.com', live: true, ...(post ? { post } : {}), sheet, editor: t === D.list[0].thread, problem: '' };
 }
 export async function call(method, path, body) {
+  if (body && typeof dispatchEvent === 'function') dispatchEvent(new Event('wrote'));
   if (DEMO) return demoCall(path, body);
   const h = {}, t = ls.get('hd_token'); if (t) h.Authorization = 'Bearer ' + t; if (body) h['Content-Type'] = 'application/json';
   let r, j; try { r = await fetch(API_URL + path, { method, headers: h, body: body && JSON.stringify(body) }); j = await r.json(); } catch { throw new ApiError('network'); }

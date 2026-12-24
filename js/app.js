@@ -60,8 +60,16 @@ function sheetView(s) {
 }
 const head = (r, tab, url) => { const { char: c, sheet: s } = r, img = s?.img || c.img;
   return `<p class="back"><a href="#/">◀ ตัวละครทั้งหมด</a></p><header class="hero">${img ? `<img src="${href(img)}" alt="ภาพของ ${esc(c.name)}" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(s?.name || c.name)}</h1><p>${s ? [s.cls, s.species, s.background].filter(Boolean).map(esc).join(' / ') : esc(c.cls)}</p><p class="mut">${esc(c.player)}${s ? ` / Level ${s.level ?? '–'}` : ''}${c.test ? ` / ${esc(c.name)}` : ''}</p><p class="out">${c.link ? `<a href="${href(c.link)}" target="_blank" rel="noopener">เปิด Sheet</a>` : ''}${c.threadUrl ? `<a href="${href(c.threadUrl)}" target="_blank" rel="noopener">เปิด thread</a>` : ''}</p></div></header>${s ? `<nav class="tabs" aria-label="ส่วนของตัวละคร"><a href="${url}"${tab ? '' : ' aria-current="page"'}>ภาพรวม</a><a href="${url}/rest"${tab === 'rest' ? ' aria-current="page"' : ''}>Rest</a><a href="${url}/shop"${tab === 'shop' ? ' aria-current="page"' : ''}>ร้านค้า</a><a href="${url}/level"${tab === 'level' ? ' aria-current="page"' : ''}>อัปเวล</a><a href="${url}/rebuild"${tab === 'rebuild' ? ' aria-current="page"' : ''}>Rebuild</a></nav>` : ''}`; };
+/** สลับแท็บภายใน 1 นาทีไม่ต้องอ่าน Sheet ใหม่ / บันทึก สลับไปหน้าต่างอื่นแล้วกลับมา หรือกดลองใหม่ = อ่านใหม่เสมอ (ตอนบันทึก Worker เทียบกับ Sheet จริงอยู่แล้ว) */
+let memo = null; for (const [t, k] of [[window, 'wrote'], [document, 'visibilitychange']]) t.addEventListener(k, () => { memo = null; });
+async function readChar(path, fresh) {
+  if (!fresh && memo?.path === path && Date.now() - memo.at < 60000) return memo.r;
+  const r = await call('GET', path + (fresh ? '?fresh' : '')); memo = { path, r, at: Date.now() }; return r;
+}
+/** เปิดหน้าตัวละครแล้ว โหลดข้อมูลจากหนังสือไว้ก่อน กด Rest, ร้านค้า หรือ Level Up จะได้ขึ้นทันที */
+const warm = () => { if (navigator.connection?.saveData) return; (window.requestIdleCallback || (f => setTimeout(f, 600)))(() => import('./restview.js').then(v => v.rules()).catch(() => { /* กดแท็บแล้วค่อยลองใหม่ */ })); };
 async function char(n, id, tab, test, fresh) {
-  const path = (test ? '/sheets/' : '/chars/') + id, url = `#/${test ? 't' : 'c'}/${id}`, r = await call('GET', path + (fresh ? '?fresh' : '')); if (n !== turn) return; const { char: c, sheet: s, problem } = r, why = WHY[problem];
+  const path = (test ? '/sheets/' : '/chars/') + id, url = `#/${test ? 't' : 'c'}/${id}`, r = await readChar(path, fresh); if (n !== turn) return; const { char: c, sheet: s, problem } = r, why = WHY[problem];
   const title = () => { const im = $('.hero img'); if (im) im.onerror = () => im.remove(); document.title = (s?.name || c.name) + ' · Halcyon Desk'; };
   if (tab === 'upgrade' && c.can && !['beyond', 'no_link', 'sheet_private', 'sheet_gone'].includes(problem)) {
     $('#app').innerHTML = head(r, tab, url) + '<div id="rest-box"><p class="load">กำลังอ่าน Sheet เก่าและข้อมูลจากหนังสือ… <span id="pc"></span></p></div>'; title();
@@ -83,7 +91,7 @@ async function char(n, id, tab, test, fresh) {
   $('#app').innerHTML = `${head(r, '', url)}
   ${c.clash ? '<section class="link warn"><h2>Sheet นี้ผูกกับผู้เล่นมากกว่า 1 คนในทะเบียน</h2><p>ดูได้อย่างเดียวจนกว่า DM จะแก้ทะเบียน</p></section>' : ''}
   ${why ? `<section class="link warn"><h2>${why[0]}</h2><p>${why[1]}</p>${['not_21', 'upgrade_busy'].includes(problem) && c.can && !DEMO ? `<p><a class="btnlink main" href="${url}/upgrade">${problem === 'not_21' ? 'อัปเดตเป็น GSheet 2.1' : 'ทำต่อหรือย้อนกลับ'}</a></p>` : ''}</section>` : ''}
-  ${c.can && (problem === 'sheet_private' || (s && !r.editor)) ? share(r) : ''}${s && r.editor && c.can ? '<p class="good">✓ Sheet เชื่อมกับ Tally แล้ว</p>' : ''}${s ? sheetView(s) : ''}${s && r.upgraded && c.can ? `<p class="mut">Sheet นี้อัปเดตมาจากรุ่นเก่า <a href="${url}/upgrade">ย้อนกลับไปใช้ Sheet เก่า</a></p>` : ''}`; title();
+  ${c.can && (problem === 'sheet_private' || (s && !r.editor)) ? share(r) : ''}${s && r.editor && c.can ? '<p class="good">✓ Sheet เชื่อมกับ Tally แล้ว</p>' : ''}${s ? sheetView(s) : ''}${s && r.upgraded && c.can ? `<p class="mut">Sheet นี้อัปเดตมาจากรุ่นเก่า <a href="${url}/upgrade">ย้อนกลับไปใช้ Sheet เก่า</a></p>` : ''}`; title(); if (s && c.can) warm();
 }
 async function setup(n) {
   const r = await call('GET', '/setup'); if (n !== turn) return; const { MSG } = await import('./api.js');
@@ -105,7 +113,7 @@ document.addEventListener('click', async e => {
   const c = e.target.closest('[data-copy]'), d = e.target.closest('[data-do]')?.dataset.do;
   if (e.target.closest('[data-close]')) $('#dlg').close();
   if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast('คัดลอกแล้ว'); } catch { toast('คัดลอกไม่ได้ ลากเลือกอีเมลแล้วคัดลอกเอง'); } }
-  if (d === 'login') login(); if (d === 'logout') logout(); if (d === 'again') go(); if (d === 'fresh') go(true);
+  if (d === 'login') login(); if (d === 'logout') logout(); if (d === 'again') { memo = null; go(); } if (d === 'fresh') go(true);
 });
 addEventListener('hashchange', () => {
   if (location.hash === last) return; if (guard() && !confirm('ยังไม่ได้บันทึกสิ่งที่เปลี่ยน ออกจากหน้านี้ไหม?')) { history.replaceState(null, '', last); return; }
@@ -114,3 +122,4 @@ addEventListener('hashchange', () => {
 try { me = (await call('GET', '/me')).user; } catch (e) { note = note || e.message; }
 const count = async () => { if (!me?.dm || DEMO) return; try { const k = (await call('GET', '/rebuilds')).list.length, e = $('#rq'); if (e) e.textContent = k ? ` (${k})` : ''; } catch { /* ไม่ใช่ส่วนสำคัญ */ } };
 top(); go(); count(); addEventListener('hashchange', count);
+try { indexedDB.deleteDatabase('halcyon-desk-cache'); } catch { /* แคชเก่าของเว็บนี้ ตอนนี้ใช้ร่วมกับ Character Builder แล้ว */ }
