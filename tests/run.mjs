@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../worker/worker.js';
 import { parseSheet, sheetId, colNum } from '../js/sheet21.js';
 import { writeCells } from '../worker/google.js';
+import { tradePlan, tradeText, stamp, pay, coinText, sellInfo, goods, total } from '../js/trade.js';
 import { TABS, CELLS, GREY_DEMO, grid } from '../js/sample.js';
 let n = 0; const t = async (name, f) => { await f(); n++; console.log('✓', name); };
 const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
@@ -14,11 +15,12 @@ mk(ID('a'), 'Maren', true); mk(ID('b'), 'Private', false); files[ID('b')].locked
 const rt = s => ({ rich_text: [{ plain_text: s }] });
 const row = (i, name, uid, id, type = 'GSheet 2.1') => ({ properties: { 'ชื่อตัวละคร': { title: [{ plain_text: name }] }, 'ผู้เล่น': rt('@' + uid), 'Discord ID': rt(uid), 'Class / Level': rt('Cleric 5'), 'ประเภท Sheet': { select: { name: type } }, 'สถานะ': { select: { name: 'Active' } }, 'ลิงก์ Sheet': { url: id && `https://docs.google.com/spreadsheets/d/${id}/edit` }, Thread: { url: 'https://discord.com/channels/1/' + T(i) }, 'ภาพการ์ด': { url: null } } });
 const pages = [[row(1, 'Maren', 'u1', ID('a')), row(2, 'Priv', 'u1', ID('b')), row(3, 'View', 'u1', ID('c'))], [row(4, 'Old', 'u2', ID('d'), 'Sheet เก่า'), row(5, 'S1', 'u1', ID('f')), row(6, 'S2', 'u2', ID('f')), row(7, 'Bey', 'u1', '', 'D&D Beyond')]];
-const calls = []; let member = { roles: [], user: { id: 'u1', username: 'one' } }, api = '';
+const hook = { sent: [], fail: 0, room: 'forum' }, calls = []; let member = { roles: [], user: { id: 'u1', username: 'one' } }, api = '';
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s }); calls.push([init.method || 'GET', u.pathname]);
   if (u.host === 'oauth2.googleapis.com') { const [h, p, s] = init.body.get('assertion').split('.'); assert(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', kp.publicKey, Buffer.from(s, 'base64url'), Buffer.from(h + '.' + p))); return J({ access_token: 'at', expires_in: 3600 }); }
   if (u.host === 'api.notion.com') { assert.equal(init.headers.Authorization, 'Bearer nt'); const b = JSON.parse(init.body), i = b.start_cursor ? 1 : 0; return J({ results: pages[i], has_more: !i, next_cursor: i ? null : 'next' }); }
+  if (u.host === 'discord.com' && u.pathname.includes('/webhooks/')) { if (init.method !== 'POST') return J({ channel_id: hook.room, name: 'Tally' }); hook.sent.push({ thread: u.searchParams.get('thread_id'), ...JSON.parse(init.body) }); return hook.fail ? J({ code: 1 }, hook.fail) : J({ id: '1' }); }
   if (u.host === 'discord.com') return u.pathname.endsWith('/token') ? J({ access_token: 'd' }) : J(member);
   assert.equal(init.headers.Authorization, 'Bearer at');
   if (api) return J({ error: { message: api } }, 403);
@@ -64,5 +66,46 @@ await t('บันทึก Rest: แตะช่องอื่นไม่ไ�
   const p = changes => req('/sheets/' + ID('e') + '/save', { as: 'u9', dm: true, method: 'POST', body: { kind: 'rest', changes } }), c = files[ID('e')].cells;
   assert.equal((await p([{ cell: 'Inventory!D12', from: 465, to: 99999 }])).error, 'bad_cells'); assert.equal((await p([{ cell: 'v2.1!C15', from: 14, to: 30 }])).error, 'bad_cells'); assert.equal((await p([])).error, 'no_change');
   const r = await p([{ cell: 'v2.1!D103', from: 'Shield of Faith', to: 'Command' }, { cell: 'v2.1!D104', from: 'ชื่อเก่า', to: 'Bane' }]); assert.equal(r.error, 'changed'); assert.equal(c['v2.1'].D103, 'Shield of Faith');
+});
+const maren = (inv = {}) => parseSheet({ ...TABS(), Inventory: grid({ ...CELLS.Inventory, ...inv }) }), after = (sheet, p) => { const c = structuredClone(CELLS.Inventory); for (const x of p.changes) c[x.cell.split('!')[1]] = x.to; return c; };
+await t('เงิน: หักจากเหรียญที่มี แลก PP เมื่อไม่พอ และยอดรวมตรงเสมอ', () => {
+  const M = (pp, gp, ep, sp, cp) => ({ pp, gp, ep, sp, cp }), sum = m => m.pp * 1000 + m.gp * 100 + m.ep * 50 + m.sp * 10 + m.cp;
+  assert.deepEqual(pay(M(0, 465, 0, 14, 8), -1500), M(0, 450, 0, 14, 8)); assert.deepEqual(pay(M(0, 5, 0, 0, 0), -20), M(0, 4, 0, 8, 0)); assert.deepEqual(pay(M(3, 2, 1, 0, 0), -1000), M(2, 2, 1, 0, 0)); assert.equal(pay(M(0, 1, 0, 0, 0), -101), null);
+  let x = 7; const rnd = n => (x = x * 1103515245 + 12345 & 0x7fffffff) % n; for (let i = 0; i < 4000; i++) { const m = M(rnd(4), rnd(60), rnd(5), rnd(40), rnd(40)), d = rnd(9000) - 6000, r = pay(m, d); if (sum(m) + d < 0) assert.equal(r, null); else { assert.equal(sum(r), sum(m) + d); assert(Object.values(r).every(v => Number.isInteger(v) && v >= 0)); } }
+  assert.equal(coinText(46514), '465 GP 1 SP 4 CP'); assert.equal(coinText(0), '0 GP');
+});
+await t('ซื้อ: ชื่อเดิมเพิ่มจำนวน ของใหม่ลงแถวว่าง ชุดของแกะลงทีละอย่าง กระสุนลงเป็นนัด', () => {
+  const s = maren(), p = tradePlan(s, [{ act: 'buy', id: 'Potion|Potion of Healing', qty: 1 }, { act: 'buy', id: 'กระสุน|Arrows (20)', qty: 2 }, { act: 'buy', id: "อุปกรณ์|Explorer's Pack", qty: 1 }, { act: 'buy', id: 'Spellcasting Service|Identify', qty: 1 }], { Arrow: 'note' }), c = after(s, p);
+  assert.equal(p.stop, ''); assert.equal(p.before - p.after, 5000 + 200 + 1000 + 2000); assert.equal(c.I7, 3); const row = n => Object.keys(c).find(k => k[0] === 'J' && c[k] === n).slice(1); assert.deepEqual([c['I' + row('Arrow')], c['R' + row('Arrow')]], [40, '5 cp']); assert.equal(p.changes.find(x => x.to === 'Arrow').note, 'note'); assert.equal(c.I8, 2); assert(!Object.values(c).includes("Explorer's Pack")); assert(!Object.values(c).includes('Identify')); assert.equal(total(parseSheet({ ...TABS(), Inventory: grid(c) })), p.after);
+});
+await t('ขาย: ครึ่งราคา ขายหมดล้างแถว Trade Good เต็มราคา Magic Item และ Potion ขายไม่ได้', () => {
+  const s = maren({ J20: 'Ruby', I20: 1, R20: 500, J21: 'Cow', I21: 2, J22: 'Bag of Holding', I22: 1, J23: 'Longsword, +1', I23: 1, R23: 15, J24: 'ตุ๊กตาไม้', I24: 1, R24: 4, J25: 'Strange Rock', I25: 1, J26: 'Sapphire', I26: 1 }), I = n => sellInfo(s.items.find(i => i.name === n));
+  assert.deepEqual(['Chain Mail', 'Ruby', 'Cow', 'ตุ๊กตาไม้'].map(n => I(n).cp), [3750, 50000, 1000, 200]); for (const n of ['Bag of Holding', 'Longsword, +1', 'Potion of Healing', 'Strange Rock', 'Sapphire']) assert(I(n).off, n);
+  const p = tradePlan(s, [{ act: 'sell', id: 'J3', qty: 1 }, { act: 'sell', id: 'J9', qty: 2 }]), c = after(s, p); assert.deepEqual([c.I3, c.J3, c.R3, c.U3], ['', '', '', 0]); assert.equal(c.I9, 4); assert.deepEqual(p.gone, ['Chain Mail']); assert.equal(p.after - p.before, 3750 + 50);
+  assert.equal(tradePlan(s, [{ act: 'sell', id: 'J3', qty: 2 }]).stop, 'bad_item'); assert.equal(tradePlan(s, [{ act: 'sell', id: 'J22', qty: 1 }]).stop, 'bad_item');
+});
+await t('หยุด: เงินไม่พอ แถวเต็ม ช่องเงินไม่ใช่ตัวเลข ของนอกรายการ จำนวนติดลบ', () => {
+  const buy = (id, qty = 1) => [{ act: 'buy', id, qty }], full = Object.fromEntries(['J', 'AA'].flatMap(c => Array.from({ length: 74 }, (_, i) => [c + (3 + i), 'x' + c + i])));
+  assert.equal(tradePlan(maren(), buy('เกราะ|Plate Armor')).stop, 'no_money'); assert.equal(tradePlan(maren(full), buy('อาวุธ|Dagger')).stop, 'bag_full'); assert.equal(tradePlan(maren({ D12: 'เยอะ' }), buy('อาวุธ|Dagger')).stop, 'bad_money'); assert.equal(tradePlan(maren(), buy('Spell Scroll|Spell Scroll (Wish)')).stop, 'bad_item'); for (const q of [-5, 0, 1.5, 1e6]) assert.equal(tradePlan(maren(), buy('อาวุธ|Dagger', q)).stop, 'bad_item');
+  assert.equal(tradePlan(maren(), [{ act: 'sell', id: 'J3', qty: 1 }, { act: 'buy', id: 'เกราะ|Half Plate Armor', qty: 1 }]).stop, 'no_money');
+});
+await t('โพสต์ของ Tally: ไม่มี mention ลิงก์ หรือตัวหนาจากชื่อของ และไม่เกิน 2,000 ตัวอักษร', () => {
+  const x = tradeText('**@everyone** https://evil.test', { lines: Array.from({ length: 60 }, () => ({ act: 'buy', name: '[a](http://b) ' + 'y'.repeat(70), qty: 2, cp: -100 })), after: 5 }); assert(x.length < 2000); assert(!/https?:|\]\(|\*\*\*/.test(x)); assert.match(x, /และอีก \d+ รายการ/);
+});
+await t('บันทึกซื้อขายผ่าน Worker: คิดราคาเอง เขียน Sheet โพสต์ครั้งเดียว กดซ้ำไม่ซื้อซ้ำ', async () => {
+  mk(ID('a'), 'Maren', true); env.LIVE = 'on'; env.CHARACTER_FORUM = 'forum'; const c = files[ID('a')].cells.Inventory, s = (await req('/chars/' + T(1), { as: 'u1' })).sheet, body = { kind: 'trade', stamp: stamp(s), log: [{ act: 'buy', id: 'อาวุธ|Dagger', qty: 2, cp: 1 }, { act: 'sell', id: 'J3', qty: 1 }], notes: { Dagger: 'n' } }, go = (b = body, o = {}) => req('/chars/' + T(1) + '/save', { as: 'u1', method: 'POST', body: b, ...o });
+  let r = await go(); assert.equal(r.post.code, 'no_webhook'); assert.equal(r.s, 200); assert.equal(c.D12, 465 - 4 + 38 - 1); assert.equal(c.D6, 14 + 5); const dag = Object.keys(c).find(k => c[k] === 'Dagger'); assert.equal(files[ID('a')].notes['Inventory!' + dag], 'n'); assert.equal(r.sheet.items.some(i => i.name === 'Chain Mail'), false);
+  assert.equal((await go()).error, 'changed'); assert.equal((await go(body, { as: 'u2' })).error, 'forbidden');
+  env.DISCORD_WEBHOOK = 'https://discord.com/api/webhooks/1/abc'; hook.fail = 400; const one = { kind: 'trade', stamp: stamp(r.sheet), log: [{ act: 'buy', id: 'Spellcasting Service|Identify', qty: 1 }] }; r = await go(one); assert.deepEqual([r.s, r.post.ok, r.post.code], [200, false, 'post_failed']); hook.fail = 0; hook.sent = [];
+  assert.equal((await req('/post', { as: 'u1', method: 'POST', body: { token: r.post.retry } })).ok, true); assert.equal((await req('/post', { as: 'u1', method: 'POST', body: { token: r.post.retry + 'x' } })).error, 'post_expired'); assert.equal((await req('/post', { method: 'POST', body: {} })).error, 'login');
+  assert.equal(hook.sent.length, 1); assert.equal(hook.sent[0].thread, T(1)); assert.deepEqual(hook.sent[0].allowed_mentions, { parse: [] }); assert.match(hook.sent[0].content, /จ้าง Identify · −20 GP/);
+  c.D12 = '=465-50'; r = await req('/chars/' + T(1), { as: 'u1' }); assert.equal(r.s, 200); env.LIVE = 'off';
+});
+await t('ไฟล์ TEST ซื้อขายได้แต่ไม่โพสต์ และหน้าตรวจระบบรู้ว่า Webhook อยู่ผิดห้อง', async () => {
+  mk(ID('e'), 'Maren TEST copy', true); hook.sent = []; const D = { as: 'u9', dm: true }, s = (await req('/sheets/' + ID('e'), D)).sheet, r = await req('/sheets/' + ID('e') + '/save', { ...D, method: 'POST', body: { kind: 'trade', stamp: stamp(s), log: [{ act: 'sell', id: 'J3', qty: 1 }] } }); assert.deepEqual([r.post.code, r.post.retry, hook.sent.length], ['test_file', '', 0]);
+  assert.equal((await req('/setup', D)).tally.ok, true); hook.room = 'other'; assert.equal((await req('/setup', D)).tally.code, 'hook_channel'); assert.equal(hook.sent.length, 0);
+});
+await t('ช่องเงินที่พิมพ์บวกลบเลขไว้เขียนทับได้ สูตรที่อ้างช่องอื่นไม่ได้', async () => {
+  const c = files[ID('f')].cells.Inventory; c.D12 = '=465-50'; await writeCells(env, ID('f'), [{ cell: 'Inventory!D12', from: 415, to: 400 }]); assert.equal(c.D12, 400); c.D12 = '=D6*2'; await assert.rejects(writeCells(env, ID('f'), [{ cell: 'Inventory!D12', from: 28, to: 1 }]), e => e.code === 'formula');
 });
 console.log(`ผ่านครบ ${n} ข้อ`);

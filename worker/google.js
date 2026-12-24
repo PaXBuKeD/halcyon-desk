@@ -59,6 +59,7 @@ const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
  * ช่องที่มีสูตรไม่แตะ / ค่าปัจจุบันไม่ตรงกับ from = มีคนแก้ไปก่อน ไม่เขียนเลยสักช่อง (from เป็น null = ไม่เทียบค่าเดิม)
  * note: ข้อความใน Note ของช่อง ('' = ลบ) / fill: 'grey' = พื้นเทาของ Spell ที่เตรียมไว้ตลอด, 'none' = เอาสีออก
  */
+const SUM = /^=[\d\s.,()+*/-]+$/;
 const CELL = /^(v2\.1|Additional|Inventory)!([A-Z]{1,2})(\d{1,3})$/;
 export function checkChanges(changes) {
   const ok = c => c && CELL.test(c.cell) && ['string', 'number'].includes(typeof c.to) && (c.from === null || ['string', 'number', 'boolean'].includes(typeof c.from))
@@ -77,6 +78,7 @@ export async function writeCells(env, id, changes) {
   for (const c of changes) {
     if (!got.has(c.cell)) bad('google', 502);
     const v = got.get(c.cell);
+    if (typeof v === 'string' && SUM.test(v) && c.cell.startsWith('Inventory!')) continue; // พิมพ์บวกลบเลขไว้ เช่น =465-50 เขียนทับได้
     if (typeof v === 'string' && v.startsWith('=')) throw new Err(409, 'formula', { cells: [c.cell] });
     if (c.from !== null && !same(v, c.from)) clash.push({ cell: c.cell, from: c.from, now: v });
   }

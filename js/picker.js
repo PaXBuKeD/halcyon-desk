@@ -7,9 +7,9 @@ const box = () => { let e = document.querySelector('#pk'); if (!e) { e = documen
 
 /**
  * items: [{ id, label, sub, group, f: { ชื่อตัวกรอง: ค่า | [ค่า] }, off: เหตุผลที่เลือกไม่ได้ }]
- * multi: เลือกหลายอย่าง limit = จำนวนตามกฎ (เกินได้แต่ขึ้นสีเตือน) / detail(item) → HTML / done([id])
+ * multi: เลือกหลายอย่าง limit = จำนวนตามกฎ (เกินได้แต่ขึ้นสีเตือน) / detail(item) → HTML / done([id]) / foot(ids) = ข้อความต่อท้ายจำนวนที่เลือก
  */
-export function openPicker({ title, items, multi, limit, selected = [], detail, done, focus }) {
+export function openPicker({ title, items, multi, limit, selected = [], detail, done, focus, pickText = 'เลือกบทนี้', foot }) {
   const m = box(), $ = s => m.querySelector(s), byId = new Map(items.map(i => [i.id, i])), sel = {};
   let on = [...selected], q = '', grp = '', cur = focus || (multi ? null : selected[0]) || null, open = false;
   const vals = (i, n) => [].concat(i.f?.[n] ?? []), names = [...new Set(items.flatMap(i => Object.keys(i.f || {})))];
@@ -33,8 +33,8 @@ export function openPicker({ title, items, multi, limit, selected = [], detail, 
   };
   const right = () => {
     const i = byId.get(cur); m.classList.toggle('see', !!i);
-    $('.pdt').innerHTML = i ? `${detail(i)}${multi && !i.off ? `<p><button class="${on.includes(i.id) ? '' : 'main'}" data-m="tog">${on.includes(i.id) ? 'เอาออก' : 'เลือกบทนี้'}</button></p>` : i.off ? `<p class="wrn">${esc(i.off)}</p>` : ''}` : '<p class="mut">กดที่ชื่อเพื่ออ่านคำอธิบาย</p>';
-    const c = $('#pc'); c.textContent = multi ? `เลือกแล้ว ${on.length}${limit ? ' / ' + limit : ''}` : on.length ? byId.get(on[0])?.label || on[0] : 'ยังไม่ได้เลือก'; c.className = multi && limit && on.length > limit ? 'err' : ''; $('[data-m=ok]').disabled = !multi && !on.length;
+    $('.pdt').innerHTML = i ? `${detail(i)}${multi && !i.off ? `<p><button class="${on.includes(i.id) ? '' : 'main'}" data-m="tog">${on.includes(i.id) ? 'เอาออก' : pickText}</button></p>` : i.off ? `<p class="wrn">${esc(i.off)}</p>` : ''}` : '<p class="mut">กดที่ชื่อเพื่ออ่านคำอธิบาย</p>';
+    const c = $('#pc'); c.textContent = multi ? `เลือกแล้ว ${on.length}${limit ? ' / ' + limit : ''}${foot ? ' / ' + foot(on) : ''}` : on.length ? byId.get(on[0])?.label || on[0] : 'ยังไม่ได้เลือก'; c.className = multi && limit && on.length > limit ? 'err' : ''; $('[data-m=ok]').disabled = !multi && !on.length;
   };
   const tog = id => { if (byId.get(id)?.off) return; on = on.includes(id) ? on.filter(x => x !== id) : [...on, id]; list(); right(); };
   m.onclick = e => {

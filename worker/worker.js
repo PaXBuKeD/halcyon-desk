@@ -1,13 +1,15 @@
 /**
  * Halcyon Desk — ระบบหลังบ้าน (Cloudflare Worker) วิธีติดตั้งอยู่ใน README.md
- * Secret : DISCORD_CLIENT_SECRET, SESSION_SECRET, NOTION_TOKEN, GOOGLE_KEY
- * ตัวแปร : SITE_URL, GUILD_ID, DISCORD_CLIENT_ID, DM_ROLE_ID, REGISTRY_DB (อยู่ใน wrangler.toml)
+ * Secret : DISCORD_CLIENT_SECRET, SESSION_SECRET, NOTION_TOKEN, GOOGLE_KEY, DISCORD_WEBHOOK (webhook ของ forum ตัวละคร ไม่ใส่ = ไม่โพสต์)
+ * ตัวแปร : SITE_URL, GUILD_ID, DISCORD_CLIENT_ID, DM_ROLE_ID, REGISTRY_DB, CHARACTER_FORUM (อยู่ใน wrangler.toml)
  * LIVE = ใครบันทึกลง Sheet ของตัวละครในทะเบียนได้: "on" = เจ้าของทุกคนและ DM, "dm" = คนที่มี role DM กับตัวละครของตัวเอง, "off" = ไม่มีใคร (ไฟล์ TEST ของ DM ใช้ได้เสมอ)
  */
 import { Err, bad } from './err.js';
 import { login, callback, verify, sign } from './auth.js';
 import { registry, forget } from './registry.js';
 import { readTabs, readGrey, fileInfo, writeCells, checkChanges, readCell, keyOf } from './google.js';
+import { post, hasHook, hookInfo } from './discord.js';
+import { tradePlan, tradeText, stamp } from '../js/trade.js';
 import { parseSheet, sheetId, SPELLS, spellSlots } from '../js/sheet21.js';
 
 /** ส่งออกไปหน้าเว็บโดยไม่มี Discord ID */
@@ -39,7 +41,25 @@ async function testSheet(env, user, id) {
 
 // ช่องที่การ Rest แตะได้: ช่องเตรียมและชื่อ Spell, รายการ Feature, Weapon Mastery
 const REST = new Set([...Object.keys(SPELLS).flatMap(lv => spellSlots(lv).flatMap(s => [`${s.tab}!${s.box}`, `${s.tab}!${s.cell}`])), ...['C', 'P', 'AC'].flatMap(c => Array.from({ length: 26 }, (_, i) => `v2.1!${c}${59 + i}`)), ...[37, 38, 39, 40, 41, 42].map(r => 'v2.1!R' + r)]);
-async function save(env, id, body) {
+/** ซื้อขาย: คิดราคา เงิน และช่องที่เขียนเองจาก Sheet ตอนนี้ หน้าเว็บส่งแค่รายการกับ Note ของของใหม่ */
+async function trade(env, id, body, thread) {
+  const s = parseSheet(await readTabs(env, id)) || bad('not_21', 409);
+  if (!Array.isArray(body.log) || !body.log.length) bad('no_change');
+  if (body.stamp !== stamp(s)) bad('changed', 409);
+  const p = tradePlan(s, body.log, body.notes); if (p.stop) bad(p.stop, 409);
+  if (p.changes.length) await writeCells(env, id, p.changes);
+  const text = tradeText(s.name, p), out = { text, ok: false, code: '', retry: '' };
+  if (!thread) out.code = 'test_file';
+  else if (!hasHook(env)) out.code = 'no_webhook';
+  else try { out.ok = await post(env, thread, text); } catch (e) { out.code = e.code || 'post_failed'; }
+  // ส่งซ้ำได้เฉพาะข้อความที่ระบบเขียนเอง (เซ็นไว้) ภายใน 1 วัน
+  if (thread && !out.ok) out.retry = await sign({ use: 'post', thread, text, exp: Date.now() + 864e5 }, env.SESSION_SECRET);
+  let now; try { now = await open(env, id); } catch { now = { reload: true }; } // เขียนไปแล้ว ห้ามตอบว่าไม่สำเร็จ
+  return { ...now, post: out };
+}
+async function repost(env, token) { const t = await verify(token, env.SESSION_SECRET, 'post') || bad('post_expired', 410); await post(env, t.thread, t.text); return { ok: true }; }
+async function save(env, id, body, thread) {
+  if (body.kind === 'trade') return trade(env, id, body, thread);
   if (body.kind !== 'rest') bad('bad_kind');
   checkChanges(body.changes); if (!body.changes.length) bad('no_change'); if (!body.changes.every(c => REST.has(c.cell))) bad('bad_cells');
   if (!parseSheet(await readTabs(env, id))) bad('not_21', 409);
@@ -51,7 +71,7 @@ async function saveChar(env, user, thread, body) {
   if (!char.can) bad(char.clash ? 'clash' : 'forbidden', 403);
   if (!isLive(env, user, char)) bad('beta_lock', 403);
   if (!row.sheet) bad('sheet_gone', 404);
-  return save(env, row.sheet, body);
+  return save(env, row.sheet, body, thread);
 }
 
 const isLive = (env, user, char) => env.LIVE === 'on' || (env.LIVE === 'dm' && !!user.dm && char.mine);
@@ -73,6 +93,7 @@ async function setup(env) {
     notion: await one(async () => { const r = await registry(env, true); return `${r.length} แถว เป็น GSheet 2.1 ${r.filter(x => x.type === 'GSheet 2.1').length} แถว`; }),
     key: await one(async () => keyOf(env).client_email),
     sheets: await one(async () => (parseSheet(await readTabs(env, TEMPLATE)) ? 'อ่าน Sheet ต้นฉบับได้' : bad('not_21'))),
+    tally: await one(() => hookInfo(env)),
     drive: await one(async () => (await fileInfo(env, TEMPLATE)).name),
   };
 }
@@ -105,7 +126,8 @@ async function route(req, env, u, user) {
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
-    if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return save(env, p[1], b); }
+    if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return save(env, p[1], b, ''); }
+    if (p[0] === 'post') return repost(env, b.token);
   }
   return bad('not_found', 404);
 }

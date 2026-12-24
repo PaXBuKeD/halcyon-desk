@@ -11,8 +11,8 @@ const CMW = [['C', 'D'], ['M', 'N'], ['W', 'X']], MWA = [['M', 'N'], ['W', 'X'],
 /** [แถวแรก, แถวสุดท้าย, คู่คอลัมน์ช่องเตรียมกับชื่อ] / แท็บ Additional ใช้คอลัมน์เดียวกัน แถวลบ 79 */
 export const SPELLS = { 0: [96, 98, MWA], 1: [100, 104, CMW], 2: [106, 110, MWA], 3: [112, 116, CMW], 4: [118, 121, MWA], 5: [123, 126, CMW], 6: [128, 131, MWA], 7: [133, 135, CMW], 8: [137, 139, MWA], 9: [141, 143, CMW] };
 export const EXTRA = 79;
-const MONEY = { cp: 'D3', sp: 'D6', ep: 'D9', gp: 'D12', pp: 'D15' };
-const BAGS = [['I', 'J', 'R', 'U'], ['Z', 'AA', 'AI', 'AL']];
+export const MONEY = { cp: 'D3', sp: 'D6', ep: 'D9', gp: 'D12', pp: 'D15' };
+export const BAGS = [['I', 'J', 'R', 'U'], ['Z', 'AA', 'AI', 'AL']];
 
 export const colNum = s => [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
 export const at = (rows, a1) => { const m = /^([A-Z]+)(\d+)$/.exec(a1); const v = rows?.[m[2] - 1]?.[colNum(m[1]) - 1]; return v == null ? '' : v; };
@@ -55,10 +55,12 @@ export function parseSheet(tabs, grey = new Set()) {
     if (/[A-Z]{3}/.test(f) && f === f.toUpperCase()) groups.push({ head: f, items: [] });
     else { if (!groups.length) groups.push({ head: '', items: [] }); groups[groups.length - 1].items.push(f); lines.push({ cell: c + r, text: f, head: groups[groups.length - 1].head }); }
   }
-  const items = [];
-  for (const [q, n, c, w] of BAGS) for (const r of range(3, 76)) {
-    const name = txt(at(inv, n + r)); if (!name) continue;
-    items.push({ name, qty: num(at(inv, q + r)) ?? 1, cost: at(inv, c + r), weight: num(at(inv, w + r)), row: r, col: n });
+  // raw = ค่าจริงในช่อง # COST WEIGHT ไว้เทียบก่อนเขียน / free = แถวว่างทั้งแถว
+  const items = [], free = [];
+  for (const [b, [q, n, c, w]] of BAGS.entries()) for (const r of range(3, 76)) {
+    const name = txt(at(inv, n + r)), raw = [q, c, w].map(k => at(inv, k + r));
+    if (!name) { if (txt(raw[0]) === '' && txt(raw[1]) === '' && ['', '0'].includes(txt(raw[2]))) free.push({ bag: b, row: r, w: raw[2] }); continue; }
+    items.push({ name, qty: num(raw[0]) ?? 1, cost: raw[1], weight: num(raw[2]), row: r, col: n, bag: b, raw });
   }
   return {
     name: T('C6'), cls: T('T5'), species: T('T7'), background: T('AJ11'), alignment: T('AJ28'), level: N('AL6'), dt: N('AE7'), dtRaw: T('AE7'),
@@ -70,7 +72,7 @@ export function parseSheet(tabs, grey = new Set()) {
     mastery: list('R', 37, 42), masteryCells: range(37, 42).map(r => ({ cell: 'R' + r, text: T('R' + r) })), gear: list('AC', 45, 56), langs: list('R', 45, 56),
     casting: T('C91') ? { cls: T('C91'), ability: T('U91'), dc: N('AB91'), atk: T('AI91') } : null,
     slots: Object.entries(SLOT).map(([lv, c]) => ({ lv: +lv, n: N(c) || 0 })).filter(s => s.n),
-    spells, features: groups, lines, items, money: Object.fromEntries(Object.entries(MONEY).map(([k, c]) => [k, num(at(inv, c)) || 0])),
+    spells, features: groups, lines, items, free, coins: Object.fromEntries(Object.entries(MONEY).map(([k, c]) => [k, at(inv, c)])), money: Object.fromEntries(Object.entries(MONEY).map(([k, c]) => [k, num(at(inv, c)) || 0])),
   };
 }
 

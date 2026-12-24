@@ -40,6 +40,7 @@
 | `SESSION_SECRET` | ข้อความสุ่มใหม่ 40 ตัวอักษรขึ้นไป ไม่ต้องใช้ซ้ำกับเว็บอื่น |
 | `NOTION_TOKEN` | ค่าเดียวกับ `NOTION_TOKEN` ใน Script properties ของ Tally |
 | `GOOGLE_KEY` | เปิดไฟล์ .json จากส่วน A ด้วย Notepad คัดลอก**ทั้งหมด**มาวาง |
+| `DISCORD_WEBHOOK` | ลิงก์ Webhook ของ Tally ใน forum ตัวละคร (ตัวเดียวกับที่ Worker "tally" ใช้) ไม่ใส่ = ซื้อขายได้แต่ต้องคัดลอกข้อความไปโพสต์เอง |
 
 **ข้อควรระวัง:** ถ้ากด Reset Secret ใน Discord ค่าเก่าจะใช้ไม่ได้ทันที ต้องนำค่าใหม่ไปใส่ใน Worker `halcyon-bastion` ด้วย ไม่อย่างนั้นเว็บ Bastion จะล็อกอินไม่ได้
 
@@ -63,6 +64,8 @@
 - ตำแหน่งช่องใน Sheet: `js/sheet21.js` ที่เดียว / แยกรุ่นด้วยข้อความในช่อง `v2.1!AR59` แก้หรือลบข้อความนั้นในต้นฉบับไม่ได้
 - `writeCells` ใน `worker/google.js` อ่านค่าปัจจุบันก่อนเขียนทุกครั้ง ถ้าค่าไม่ตรงกับที่หน้าเว็บเห็น หรือช่องนั้นเป็นสูตร จะไม่เขียนเลยสักช่อง
 - กฎ Rest: `js/rest.js` หน้าจอ: `js/restview.js` ช่องที่ Rest แตะได้อยู่ที่ `REST` ใน `worker/worker.js`
+- ร้านค้า: `js/trade.js` คิดราคา เงิน และช่องที่เขียน ใช้ร่วมกันทั้งเว็บและ Worker / `js/shopview.js` หน้าจอ / `worker/discord.js` โพสต์
+- ราคา: `js/prices.js` สร้างด้วย `node scripts/prices.mjs` รันใหม่เมื่อ R04 หรือรายชื่อ Spell ของแคมเปญเปลี่ยน
 - stat block ของ companion (Primal Companion, Vestige Companion, Primal Spirit): `js/statblock.js` ดึงจากไฟล์ bestiary เพราะไม่มีในข้อความของ Subclass
 - หน้าต่างเลือก: `js/picker.js` (หน้าจอ) และ `js/items.js` (ตัวกรองกับคำอธิบายของแต่ละชนิด)
 - เพิ่มไฟล์ใหม่ใน `js/` ต้องเพิ่มใน importmap ของ `index.html` ด้วย และรัน `node scripts/version.mjs` ทุกครั้งก่อนอัป
