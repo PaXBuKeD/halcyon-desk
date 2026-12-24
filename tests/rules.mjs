@@ -12,6 +12,8 @@ import { masteryWeapons } from '../js/rules/rules.js';
 import { goodsItem, goodsHtml, ownHtml } from '../js/items.js';
 import { goods } from '../js/trade.js';
 import { catalog, itemNote } from '../js/rules/shop.js';
+import { HALF, FULL, GEM } from '../js/prices.js';
+import { findItem } from '../js/rules/equip.js';
 import { build } from '../scripts/prices.mjs';
 import { TABS, GREY_DEMO, setCell } from '../js/sample.js';
 const db = await loadAll(JSON.parse(fs.readFileSync(new URL('../js/rules/campaign.json', import.meta.url))));
@@ -66,5 +68,12 @@ t('ของทุกชิ้นในร้านมีคำอธิบา�
   const thin = [], raw = [], spells = new Set(db.spells.map(x => norm(x.name)));
   for (const e of goods()) { const h = goodsHtml(db, e), x = goodsItem(db, e); assert(x.rank >= 0 && x.sub, e.name); if (/\{[@#{]|undefined|\[object|NaN/.test(h + x.sub + JSON.stringify(x.f))) raw.push(e.name); if (h.replace(/<[^>]+>/g, '').length < e.name.length + 70) thin.push(e.name); const m = /^Spell Scroll \((.+)\)$/.exec(e.name); if (m) assert(spells.has(norm(m[1])), e.name); const n = itemNote(db, e.name) || ''; if (/\{[@#{]|\[object|undefined/.test(n)) raw.push('note ' + e.name); }
   assert.deepEqual(raw, []); console.log('  มีแต่ราคาและน้ำหนัก:', thin.join(', '));
+});
+t('Item มาจากหนังสือที่แคมเปญใช้เท่านั้น: ของในร้านและราคารับซื้อจากเล่ม 2024 และค้นชื่อได้ฉบับ 2024 เสมอ', () => {
+  const core = ['XPHB', 'XDMG'], first = k => db.itemsByName.get(k)?.[0];
+  for (const e of goods()) if (!['Spell Scroll', 'Spellcasting Service'].includes(e.cat)) assert(core.includes(first(norm(e.name))?.source), e.name);
+  for (const k of [...Object.keys(HALF), ...Object.keys(FULL), ...GEM.split('|')]) assert(core.includes(first(k)?.source), k);
+  for (const l of db.itemsByName.values()) if (l.some(i => core.includes(i.source))) assert(core.includes(findItem(db, l[0].name).source), l[0].name);
+  assert.deepEqual([findItem(db, 'Bag of Holding').weight, findItem(db, 'revolver|valdagunslinger').source, findItem(db, 'bullet|valdagunslinger').name], [5, 'XDMG', 'Firearm Bullet']);
 });
 console.log(`ผ่านครบ ${n} ข้อ`);

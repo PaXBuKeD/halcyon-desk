@@ -19,10 +19,11 @@ export async function build(db) {
     return [x.cat, x.name, x.cp, rows];
   });
   // ราคาเต็มของสิ่งที่ขายได้ (HALF = ครึ่งราคา, FULL = Trade Good เต็มราคา, GEM = อัญมณีและงานศิลปะ เต็มราคาตามช่อง COST) และชื่อ Magic Item ที่ขายไม่ได้
-  const ORDER = ['XPHB', 'XDMG', 'TCE', 'FTD'], rank = i => (ORDER.indexOf(i.source) + 1 || 99) + (i.value == null && !magic(i) ? 100 : 0), HALF = {}, FULL = {}, MAGIC = [], GEM = [];
+  // ราคามาจาก Player's Handbook (2024) และ Dungeon Master's Guide (2024) เท่านั้น ส่วนชื่อ Magic Item เก็บจากทุกเล่มเพราะใช้กันขายอย่างเดียว
+  const CORE = ['XPHB', 'XDMG'], HALF = {}, FULL = {}, MAGIC = [], GEM = [];
   for (const [k, all] of db.itemsByName) {
-    const i = [...all].sort((a, b) => rank(a) - rank(b))[0], gun = NOVIA_GUNS.find(g => g.cp && norm(g.name) === k);
-    if (magic(i)) MAGIC.push(k); else if (gun) HALF[k] = gun.cp; else if (['$G', '$A'].includes(kind(i))) GEM.push(k); else if (i.value && kind(i) !== '$C') (['TG', 'TB'].includes(kind(i)) ? FULL : HALF)[k] = cp(i.value);
+    const i = all[0], gun = NOVIA_GUNS.find(g => g.cp && norm(g.name) === k);
+    if (magic(i) || (!CORE.includes(i.source) && all.some(magic))) MAGIC.push(k); else if (!CORE.includes(i.source)) continue; else if (gun) HALF[k] = gun.cp; else if (['$G', '$A'].includes(kind(i))) GEM.push(k); else if (i.value && kind(i) !== '$C') (['TG', 'TB'].includes(kind(i)) ? FULL : HALF)[k] = cp(i.value);
   }
   return `// สร้างด้วย scripts/prices.mjs ห้ามแก้ด้วยมือ\n// [หมวด, ชื่อ, ราคา CP, แถวที่ลง Inventory [ชื่อ, จำนวน, COST, WEIGHT]] ไม่มีแถว = ชื่อเดียวกัน 1 ชิ้น\nexport const BUY = [\n${BUY.map(x => JSON.stringify(x)).join(',\n')}\n];\nexport const HALF = ${JSON.stringify(HALF)};\nexport const FULL = ${JSON.stringify(FULL)};\nexport const GEM = ${JSON.stringify(GEM.sort().join('|'))};\nexport const MAGIC = ${JSON.stringify(MAGIC.sort().join('|'))};\n`;
 }

@@ -1,5 +1,5 @@
 // แปลง Spell อาวุธ สัตว์ และตัวเลือกเป็นรายการในหน้าต่างเลือก พร้อมตัวกรองและคำอธิบาย
-import { norm } from './rules/data.js';
+import { norm, ITEM_BOOKS } from './rules/data.js';
 import { renderEntries } from './rules/render.js';
 import { crNum, crText } from './rules/wildshape.js';
 import { companionOf, statHtml } from './statblock.js';
@@ -51,8 +51,8 @@ const CATS = ['อาวุธ', 'ปืน (Novia)', 'กระสุน', 'เ
 const band = cp => (cp <= 100 ? '0–1 GP' : cp <= 1000 ? '1–10 GP' : cp <= 5000 ? '10–50 GP' : cp <= 50000 ? '50–500 GP' : '500 GP ขึ้นไป');
 const code = x => String(x?.uid || x || '').split('|')[0], ARMOR = { LA: 'Light Armor', MA: 'Medium Armor', HA: 'Heavy Armor', S: 'Shield' }, TOOL = { AT: "Artisan's Tools", INS: 'Musical Instrument', GS: 'Gaming Set', T: 'อื่น ๆ' };
 const spellOf = (db, e) => (e.service ? db.spellByName.get(norm(e.name)) : db.spellByName.get(norm((/^Spell Scroll \((.+)\)$/.exec(e.name) || [])[1])));
-/** ข้อมูลหนังสือของของชิ้นนั้น เล่ม 2024 ก่อน */
-const bookItem = (db, name) => { const gun = NOVIA_GUNS.find(g => g.name === name); if (gun) return findItem(db, `${gun.name}|${gun.source}`); const all = db.itemsByName.get(norm(name)) || []; return ['XPHB', 'XDMG', 'TCE', 'FTD'].map(s => all.find(i => i.source === s)).find(Boolean) || all[0]; };
+/** ข้อมูลของของชิ้นนั้นจากหนังสือที่แคมเปญใช้ (C01) เท่านั้น เล่มอื่น = ไม่มีข้อมูล */
+const bookItem = (db, name) => { const gun = NOVIA_GUNS.find(g => g.name === name); if (gun) return findItem(db, `${gun.name}|${gun.source}`); const i = (db.itemsByName.get(norm(name)) || [])[0]; return i && ITEM_BOOKS.includes(i.source) ? i : null; };
 export function goodsItem(db, e, more = {}) {
   const sp = ['Spell Scroll', 'Spellcasting Service'].includes(e.cat) ? spellOf(db, e) : null, i = sp ? null : bookItem(db, e.name), t = code(i?.type), gun = e.cat.startsWith('ปืน') && NOVIA_GUNS.find(g => g.name === e.name);
   const f = { ราคา: band(e.cp) }, sub = [];
@@ -83,4 +83,4 @@ export function goodsHtml(db, e) {
   return `<h3>${esc(e.name)}${star(db, e.name)}</h3><p class="mut">${esc(gun ? gun.telluria : e.cat)}</p>${price(coinText(e.cp), w ? `${Math.round(w * 100) / 100} lb.` : '')}${r08(db, e.name)}<div class="ent">${thing(db, e.name) || (rows ? '' : '<p class="mut">หนังสือมีแค่ราคาและน้ำหนัก</p>')}${rows}</div>`;
 }
 export function ownItem(db, i, more = {}) { const p = sellInfo(i); return { id: cellOf(i), label: i.name, data: i, sub: `มี ${i.qty}${p.cp ? ` / ขายชิ้นละ ${coinText(p.cp)}` : ''}`, f: { ขายได้: p.cp ? 'ใช่' : 'ไม่ใช่' }, ...(p.off ? { off: p.off } : {}), ...more }; }
-export function ownHtml(db, i) { const p = sellInfo(i); return `<h3>${esc(i.name)}</h3><p class="mut">มีอยู่ ${i.qty} ชิ้น</p>${p.cp ? price('ขายชิ้นละ ' + coinText(p.cp), p.how) : ''}<div class="ent">${thing(db, i.name) || none}</div>`; }
+export function ownHtml(db, i) { const p = sellInfo(i); return `<h3>${esc(i.name)}</h3><p class="mut">มีอยู่ ${i.qty} ชิ้น</p>${p.cp ? price('ขายชิ้นละ ' + coinText(p.cp), p.how) : ''}<div class="ent">${thing(db, i.name) || '<p class="mut">ไม่มีคำอธิบาย เพราะไม่ใช่ Item จากหนังสือที่แคมเปญใช้ หรือพิมพ์ชื่อเอง</p>'}</div>`; }
