@@ -64,6 +64,7 @@
 - ตำแหน่งช่องใน Sheet: `js/sheet21.js` ที่เดียว / แยกรุ่นด้วยข้อความในช่อง `v2.1!AR59` แก้หรือลบข้อความนั้นในต้นฉบับไม่ได้
 - `writeCells` ใน `worker/google.js` อ่านค่าปัจจุบันก่อนเขียนทุกครั้ง ถ้าค่าไม่ตรงกับที่หน้าเว็บเห็น หรือช่องนั้นเป็นสูตร จะไม่เขียนเลยสักช่อง
 - กฎ Rest: `js/rest.js` หน้าจอ: `js/restview.js` ช่องที่ Rest แตะได้อยู่ที่ `REST` ใน `worker/worker.js`
+- อัปเวล: `js/levelup.js` อ่าน Sheet กลับเป็นข้อมูลตัวละครแล้วคิดช่องที่ต่าง / `js/levelasks.js` สิ่งที่ต้องเลือก / `js/levelview.js` หน้าจอ / `js/leveltext.js` โพสต์ของ Tally / ช่องที่เขียนได้อยู่ที่ `LEVEL` ใน `worker/worker.js`
 - ร้านค้า: `js/trade.js` คิดราคา เงิน และช่องที่เขียน ใช้ร่วมกันทั้งเว็บและ Worker / `js/shopview.js` หน้าจอ / `worker/discord.js` โพสต์
 - ราคา: `js/prices.js` สร้างด้วย `node scripts/prices.mjs` รันใหม่เมื่อ R04 หรือรายชื่อ Spell ของแคมเปญเปลี่ยน
 - stat block ของ companion (Primal Companion, Vestige Companion, Primal Spirit): `js/statblock.js` ดึงจากไฟล์ bestiary เพราะไม่มีในข้อความของ Subclass
@@ -72,4 +73,5 @@
 - `js/rules/` คัดลอกมาจาก Character Builder ห้ามแก้ด้วยมือ (ยกเว้น `config.js`) แก้กฎหรือ `campaign.json` ฝั่ง Builder แล้วรัน `node scripts/sync_rules.mjs <โฟลเดอร์ Builder>`
 - Spell ที่ได้จาก Feature และเตรียมไว้ตลอดดูจากพื้นเทา #d9d9d9 ที่ Character Builder ลงไว้ ถ้าผู้เล่นเปลี่ยนสีช่องเอง เว็บจะนับเป็น Spell ที่เตรียมเอง
 - ทดสอบกฎกับข้อมูลหนังสือจริง: `node tests/rules.mjs` (ต้องต่ออินเทอร์เน็ต)
+- ทดสอบอัปเวล: `node tests/levels.mjs [รอบ] [เลขสุ่ม] [Class]` สุ่มตัวละครทุก Subclass ไล่ Level 1–20 รันทุกครั้งที่ซิงก์กฎจาก Builder
 - ทดสอบระบบหลังบ้าน: `node tests/run.mjs` (Node 22 ขึ้นไป) / เปิดดูในเครื่อง: `python3 -m http.server` แล้วเข้า `http://localhost:8000`

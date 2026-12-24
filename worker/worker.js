@@ -9,8 +9,9 @@ import { login, callback, verify, sign } from './auth.js';
 import { registry, forget } from './registry.js';
 import { readTabs, readGrey, fileInfo, writeCells, checkChanges, readCell, keyOf } from './google.js';
 import { post, hasHook, hookInfo } from './discord.js';
-import { tradePlan, tradeText, stamp } from '../js/trade.js';
-import { parseSheet, sheetId, SPELLS, spellSlots } from '../js/sheet21.js';
+import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
+import { levelText } from '../js/leveltext.js';
+import { parseSheet, sheetId, SPELLS, spellSlots, BAGS } from '../js/sheet21.js';
 
 /** ส่งออกไปหน้าเว็บโดยไม่มี Discord ID */
 const pub = (r, user, rows) => {
@@ -23,8 +24,8 @@ const pub = (r, user, rows) => {
 async function open(env, id) {
   const out = { sheet: null, editor: false, problem: '' };
   try {
-    const [tabs, grey] = await Promise.all([readTabs(env, id), readGrey(env, id)]);
-    out.sheet = parseSheet(tabs, grey); if (!out.sheet) out.problem = 'not_21'; else out.editor = (await fileInfo(env, id)).editor;
+    const [tabs, look] = await Promise.all([readTabs(env, id), readGrey(env, id)]);
+    out.sheet = parseSheet(tabs, look.grey); if (out.sheet) out.sheet.notes = look.notes; if (!out.sheet) out.problem = 'not_21'; else out.editor = (await fileInfo(env, id)).editor;
   } catch (e) {
     if (!(e instanceof Err) || !['sheet_private', 'sheet_gone', 'not_21'].includes(e.code)) throw e;
     if (!out.sheet) out.problem = e.code; // อ่านได้แต่ดูสิทธิ์ไม่ได้ = ยังไม่ได้แชร์ให้บอท
@@ -48,18 +49,35 @@ async function trade(env, id, body, thread) {
   if (body.stamp !== stamp(s)) bad('changed', 409);
   const p = tradePlan(s, body.log, body.notes); if (p.stop) bad(p.stop, 409);
   if (p.changes.length) await writeCells(env, id, p.changes);
-  const text = tradeText(s.name, p), out = { text, ok: false, code: '', retry: '' };
+  return { ...await tell(env, thread, tradeText(s.name, p)), ...await reopen(env, id) };
+}
+const reopen = async (env, id) => { try { return await open(env, id); } catch { return { reload: true }; } }; // เขียนไปแล้ว ห้ามตอบว่าไม่สำเร็จ
+/** ให้ Tally โพสต์ ไม่สำเร็จก็บอกเหตุผลและให้ส่งซ้ำได้ */
+async function tell(env, thread, text) {
+  const out = { text, ok: false, code: '', retry: '' };
   if (!thread) out.code = 'test_file';
   else if (!hasHook(env)) out.code = 'no_webhook';
   else try { out.ok = await post(env, thread, text); } catch (e) { out.code = e.code || 'post_failed'; }
   // ส่งซ้ำได้เฉพาะข้อความที่ระบบเขียนเอง (เซ็นไว้) ภายใน 1 วัน
   if (thread && !out.ok) out.retry = await sign({ use: 'post', thread, text, exp: Date.now() + 864e5 }, env.SESSION_SECRET);
-  let now; try { now = await open(env, id); } catch { now = { reload: true }; } // เขียนไปแล้ว ห้ามตอบว่าไม่สำเร็จ
-  return { ...now, post: out };
+  return { post: out };
+}
+// ช่องที่อัปเวลเขียนได้ เพิ่มจากช่องของ Rest
+const LEVEL = new Set([...['T5', 'C91', 'I51', 'I52', 'I53', 'AR60', 'AR61', 'AR62', 'AS57', 'C16', 'C21', 'C26', 'C31', 'C36', 'C41'], ...Array.from({ length: 18 }, (_, i) => 'H' + (25 + i)), ...Array.from({ length: 11 }, (_, i) => 'R' + (46 + i)), ...Array.from({ length: 12 }, (_, i) => 'AC' + (45 + i)), ...Array.from({ length: 5 }, (_, i) => 'R' + (32 + i))].map(c => 'v2.1!' + c).concat('Additional!AR80', BAGS.flatMap(b => b.flatMap(c => Array.from({ length: 74 }, (_, i) => `Inventory!${c}${3 + i}`)))));
+const levelOf = t => Math.min(20, (String(t).match(/\d+/g) || []).reduce((n, x) => n + +x, 0)), DT = 10;
+/** อัปทีละ 1 Level: ช่องมาจากกฎในหน้าเว็บ Worker ตรวจว่าเพิ่ม 1 Level จริง หัก DT เอง และเขียนข้อความของ Tally เอง */
+async function levelUp(env, id, body, thread) {
+  checkChanges(body.changes); if (!body.changes.every(c => REST.has(c.cell) || LEVEL.has(c.cell))) bad('bad_cells');
+  const s = parseSheet(await readTabs(env, id)) || bad('not_21', 409), t = body.changes.find(c => c.cell === 'v2.1!T5'); if (body.from !== s.cls) bad('changed', 409);
+  if (!t || levelOf(t.to) !== (s.level || 0) + 1 || (s.level || 0) >= 20) bad('bad_level', 409);
+  const changes = [...body.changes]; if (body.dt) { if (!Number.isInteger(s.dt) || s.dt < DT) bad('no_dt', 409); changes.push({ cell: 'v2.1!AE7', from: s.cells.AE7, to: s.dt - DT }); }
+  await writeCells(env, id, changes);
+  const now = await reopen(env, id), n = now.sheet || {}; return { ...await tell(env, thread, levelText({ name: s.name, from: s.cls, to: t.to, level: (s.level || 0) + 1, hpWas: s.hp, hp: n.hp, dt: body.dt ? [s.dt, s.dt - DT] : null, picks: body.picks }, plain)), ...now };
 }
 async function repost(env, token) { const t = await verify(token, env.SESSION_SECRET, 'post') || bad('post_expired', 410); await post(env, t.thread, t.text); return { ok: true }; }
 async function save(env, id, body, thread) {
   if (body.kind === 'trade') return trade(env, id, body, thread);
+  if (body.kind === 'level') return levelUp(env, id, body, thread);
   if (body.kind !== 'rest') bad('bad_kind');
   checkChanges(body.changes); if (!body.changes.length) bad('no_change'); if (!body.changes.every(c => REST.has(c.cell))) bad('bad_cells');
   if (!parseSheet(await readTabs(env, id))) bad('not_21', 409);

@@ -73,6 +73,7 @@ function thing(db, name) {
   if (note) return note.split('\n\n').slice(1).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
   return `${i.rarity && i.rarity !== 'none' ? `<p class="mut">${esc(cap(i.rarity))}</p>` : ''}${i.entries?.length ? renderEntries(i.entries) : ''}`;
 }
+export const ownText = (db, name) => thing(db, name);
 export function goodsHtml(db, e) {
   if (['Spell Scroll', 'Spellcasting Service'].includes(e.cat)) {
     const sp = spellOf(db, e), mat = sp?.components?.m?.cost && e.cat === 'Spell Scroll' ? `รวมค่า Material ${coinText(sp.components.m.cost)}` : '';

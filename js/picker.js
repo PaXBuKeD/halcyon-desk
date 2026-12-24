@@ -6,7 +6,7 @@ const byNum = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 const box = () => { let e = document.querySelector('#pk'); if (!e) { e = document.createElement('dialog'); e.id = 'pk'; document.body.append(e); } return e; };
 
 /**
- * items: [{ id, label, sub, group, f: { ชื่อตัวกรอง: ค่า | [ค่า] }, off: เหตุผลที่เลือกไม่ได้ }]
+ * items: [{ id, label, sub, group, f: { ชื่อตัวกรอง: ค่า | [ค่า] }, off: เหตุผลที่เลือกไม่ได้, warn/note: เตือนแต่เลือกได้ }]
  * multi: เลือกหลายอย่าง limit = จำนวนตามกฎ (เกินได้แต่ขึ้นสีเตือน) / detail(item) → HTML / done([id]) / sorts: [{ label, by(a, b) }] ตัวแรกคือค่าเริ่มต้น / range: { label, of(item) } กรองตัวเลขต่ำสุดและสูงสุด / keep: จำการเรียงไว้เปิดครั้งหน้า / foot(ids) = ข้อความต่อท้ายจำนวนที่เลือก
  */
 export function openPicker({ title, items, multi, limit, selected = [], detail, done, focus, pickText = 'เลือกบทนี้', foot, sorts = [], range, keep = {} }) {
@@ -30,11 +30,11 @@ export function openPicker({ title, items, multi, limit, selected = [], detail, 
   const list = () => {
     const e = $('.pl'), y = e.scrollTop, hit = items.filter(i => (!q || norm(i.label).includes(norm(q))) && (!grp || i.group === grp) && passes(n => vals(i, n), sel, mode) && (lo == null || range.of(i) >= lo) && (hi == null || range.of(i) <= hi));
     const by = sorts[keep.sort || 0]?.by; if (by) hit.sort(by);
-    e.innerHTML = `<p class="mut pn">${hit.length} รายการ</p>` + (hit.map(i => { const a = on.includes(i.id); return `<div class="pi${a ? ' on' : ''}${cur === i.id ? ' cur' : ''}">${multi ? `<label class="ck"><input type="checkbox" data-id="${esc(i.id)}"${a || i.star ? ' checked' : ''}${i.off ? ' disabled' : ''} aria-label="${esc(i.label)}"></label>` : ''}<button data-see="${esc(i.id)}"><span>${i.star ? '★ ' : ''}${esc(i.label)}</span><small>${esc([i.sub, i.off].filter(Boolean).join(' / '))}</small></button></div>`; }).join('') || '<p class="mut">ไม่พบรายการที่ตรงกับที่ค้นหา</p>'); e.scrollTop = y;
+    e.innerHTML = `<p class="mut pn">${hit.length} รายการ</p>` + (hit.map(i => { const a = on.includes(i.id); return `<div class="pi${a ? ' on' : ''}${cur === i.id ? ' cur' : ''}">${multi ? `<label class="ck"><input type="checkbox" data-id="${esc(i.id)}"${a || i.star ? ' checked' : ''}${i.off ? ' disabled' : ''} aria-label="${esc(i.label)}"></label>` : ''}<button data-see="${esc(i.id)}"><span>${i.star ? '★ ' : ''}${esc(i.label)}</span><small>${esc([i.sub, i.off].filter(Boolean).join(' / '))}</small>${i.warn || i.note ? `<small class="wrn">⚠ ${esc(i.warn || i.note)}</small>` : ''}</button></div>`; }).join('') || '<p class="mut">ไม่พบรายการที่ตรงกับที่ค้นหา</p>'); e.scrollTop = y;
   };
   const right = () => {
     const i = byId.get(cur); m.classList.toggle('see', !!i);
-    $('.pdt').innerHTML = i ? `${detail(i)}${multi && !i.off ? `<p><button class="${on.includes(i.id) ? '' : 'main'}" data-m="tog">${on.includes(i.id) ? 'เอาออก' : pickText}</button></p>` : i.off ? `<p class="wrn">${esc(i.off)}</p>` : ''}` : '<p class="mut">กดที่ชื่อเพื่ออ่านคำอธิบาย</p>';
+    $('.pdt').innerHTML = i ? `${i.warn || i.note ? `<p class="wrn">⚠ ${esc(i.warn || i.note)}</p>` : ''}${detail(i)}${multi && !i.off ? `<p><button class="${on.includes(i.id) ? '' : 'main'}" data-m="tog">${on.includes(i.id) ? 'เอาออก' : pickText}</button></p>` : i.off ? `<p class="wrn">${esc(i.off)}</p>` : ''}` : '<p class="mut">กดที่ชื่อเพื่ออ่านคำอธิบาย</p>';
     const c = $('#pc'); c.textContent = multi ? `เลือกแล้ว ${on.length}${limit ? ' / ' + limit : ''}${foot ? ' / ' + foot(on) : ''}` : on.length ? byId.get(on[0])?.label || on[0] : 'ยังไม่ได้เลือก'; c.className = multi && limit && on.length > limit ? 'err' : ''; $('[data-m=ok]').disabled = !multi && !on.length;
   };
   const tog = id => { if (byId.get(id)?.off) return; on = on.includes(id) ? on.filter(x => x !== id) : [...on, id]; list(); right(); };

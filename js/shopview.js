@@ -1,13 +1,12 @@
 // หน้าร้านค้า: เลือกของที่ซื้อและขาย แล้วเขียนลง Inventory ทีเดียว Tally โพสต์ลง thread
 import { call, MSG } from './api.js';
 import { openPicker } from './picker.js';
+import { postBox } from './postbox.js';
 import { goodsItem, goodsHtml, ownItem, ownHtml } from './items.js';
 import { itemNote } from './rules/shop.js';
 import { goods, good, tradePlan, tradeText, sellInfo, stamp, total, coinText, cellOf, MAX_QTY, MAX_LINES } from './trade.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const R04 = 'https://app.notion.com/p/429924cae7f881eca351c33bd3dc83ef';
-/** ตัวอย่างโพสต์แบบที่เห็นใน Discord */
-const look = t => `<div class="post">${esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^_(.+)_$/gm, '<i>$1</i>')}</div>`;
 let dirty = false; export const unsaved = () => dirty;
 addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
 
@@ -27,8 +26,7 @@ export function shopView(box, r, path, db) {
     if (!last) return '';
     const p = last.post, ok = p.ok || last.sent;
     return `<section class="link ${ok || p.code === 'test_file' ? 'okbox' : 'warn'}"><h2>✓ บันทึกลง Sheet แล้ว เงินเหลือ ${coinText(last.after)}</h2>
-    <p>${ok ? '✓ Tally โพสต์ลง thread แล้ว' : p.code === 'test_file' ? 'ไฟล์ทดสอบไม่โพสต์ลง Discord ถ้าเป็นตัวละครจริง Tally จะโพสต์แบบนี้' : `Tally ยังไม่ได้โพสต์: ${esc(MSG[p.code] || MSG.post_failed)}`}${r.char.threadUrl && ok ? ` <a href="${esc(r.char.threadUrl)}" target="_blank" rel="noopener">เปิด thread</a>` : ''}</p>
-    ${ok ? '' : `${look(p.text)}${p.code === 'test_file' ? '' : `<p class="two">${p.retry && p.code !== 'no_webhook' ? '<button class="main" data-c="again">ให้ Tally โพสต์อีกครั้ง</button>' : ''}<button data-c="copy">คัดลอกไปโพสต์เอง</button></p><p class="err" id="pe" role="alert"></p>`}`}
+    ${postBox(last, r.char)}
     ${last.worn.length ? `<p class="wrn">ขาย ${esc(last.worn.join(', '))} หมดแล้ว แต่ยังอยู่ในช่องที่สวมหรือ Attack ใน Sheet เอาออกเองด้วย</p>` : ''}${last.gear ? '<p>อาวุธหรือเกราะใหม่อยู่ใน Inventory แล้ว ถ้าจะใช้ ให้เลือกในช่องที่สวมหรือ Attack ใน Sheet</p>' : ''}<p>พิมพ์ <code>!update</code> ให้ Avrae เพื่อดึงข้อมูลใหม่</p></section>`;
   }
   function draw() {
@@ -53,7 +51,7 @@ export function shopView(box, r, path, db) {
   }
   function review() {
     const notes = Object.fromEntries(plan().fresh.map(n => [n, itemNote(db, n) || ''])), p = plan(notes), log = cart.map(l => ({ ...l })), post = !!r.char.thread, over = cart.length > MAX_LINES; if (p.stop || over) return;
-    dlg.innerHTML = `<h2>ตรวจก่อนบันทึก</h2><p class="mut">${post ? 'Tally จะโพสต์ข้อความนี้ลง thread ของตัวละคร' : 'ไฟล์ทดสอบ เขียนลง Sheet แต่ไม่โพสต์ลง Discord'}</p>${look(tradeText(s.name, p))}<p class="err" id="se" role="alert"></p><p class="end"><button data-close>กลับไปแก้</button><button class="main" id="sv"${canSave ? '' : ' disabled'}>${post ? 'บันทึกและโพสต์' : 'บันทึกลง Sheet'}</button></p>`;
+    dlg.innerHTML = `<h2>ตรวจก่อนบันทึก</h2><p class="mut">${post ? 'Tally จะโพสต์ข้อความนี้ลง thread ของตัวละคร' : 'ไฟล์ทดสอบ เขียนลง Sheet แต่ไม่โพสต์ลง Discord'}</p>${postBox.look(tradeText(s.name, p))}<p class="err" id="se" role="alert"></p><p class="end"><button data-close>กลับไปแก้</button><button class="main" id="sv"${canSave ? '' : ' disabled'}>${post ? 'บันทึกและโพสต์' : 'บันทึกลง Sheet'}</button></p>`;
     dlg.showModal();
     dlg.querySelector('#sv').onclick = async ev => {
       if (busy) return; busy = true; const b = ev.target; b.disabled = true; b.textContent = 'กำลังบันทึก…';
@@ -69,13 +67,12 @@ export function shopView(box, r, path, db) {
   }
   const line = e => cart.find(l => l.act === e.dataset.act && l.id === e.dataset.id);
   box.onclick = async e => {
+    if (await postBox.click(e, last, box)) { draw(); return; }
     const b = e.target.closest('[data-c]'); if (!b) return; const c = b.dataset.c, l = line(b);
     if (c === 'buy' || c === 'sell') choose(c); if (c === 'review') review(); if (c === 'clear') { cart = []; draw(); }
     if (c === 'drop') { cart = cart.filter(x => x !== l); draw(); }
     if (c === 'less' || c === 'more') { l.qty = Math.max(1, Math.min(maxOf(l), l.qty + (c === 'more' ? 1 : -1))); draw(); [...box.querySelectorAll(`[data-c=${c}]`)].find(x => x.dataset.id === l.id && x.dataset.act === l.act)?.focus({ preventScroll: true }); }
     if (c === 'info') { dlg.innerHTML = `${l.act === 'buy' ? goodsHtml(db, good(l.id)) : ownHtml(db, own(l.id))}<p class="end"><button data-close>ปิด</button></p>`; dlg.showModal(); dlg.scrollTop = 0; }
-    if (c === 'copy') { try { await navigator.clipboard.writeText(last.post.text); b.textContent = 'คัดลอกแล้ว'; } catch { b.textContent = 'คัดลอกไม่ได้ ลากเลือกข้อความเอง'; } }
-    if (c === 'again') { b.disabled = true; try { await call('POST', '/post', { token: last.post.retry }); last.sent = true; draw(); } catch (x) { box.querySelector('#pe').textContent = x.message; b.disabled = x.code === 'post_expired'; } }
   };
   box.onchange = e => { const l = e.target.dataset.id && line(e.target); if (!l) return; l.qty = Math.max(1, Math.min(maxOf(l), Math.floor(Number(e.target.value)) || 1)); draw(); };
   draw();

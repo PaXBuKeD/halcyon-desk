@@ -26,6 +26,13 @@ export const is21 = main => txt(at(main, SIGN.cell)).startsWith(SIGN.starts);
 export const spellSlots = lv => { const [a, b, cols] = SPELLS[lv]; return [['v2.1', 0], ['Additional', EXTRA]].flatMap(([tab, off]) => cols.flatMap(([bub, name]) => range(a - off, b - off).map(r => ({ tab, box: bub + r, cell: name + r })))); };
 /** ช่วงที่อ่านสีพื้น: Spell ที่ได้จาก Feature และเตรียมไว้ตลอดมีพื้นเทา #d9d9d9 (Character Builder ลงสีให้) */
 export const COLOR_RANGES = ['v2.1!C96:AH143', 'Additional!C17:AH64'];
+/** รายการ Feature: อ่าน Note เดิมไว้ด้วย เพราะตอนอัปเวลอาจต้องเลื่อนบรรทัด */
+export const FEATS = { cols: ['C', 'P', 'AC'], rows: [59, 84], range: 'v2.1!C59:AC84' };
+export function notesOf(sheets) {
+  const out = {};
+  for (const s of sheets || []) if (s.properties?.title === 'v2.1') for (const d of s.data || []) (d.rowData || []).forEach((row, i) => (row.values || []).forEach((v, j) => { if (v.note) out[letter((d.startColumn || 0) + j + 1) + ((d.startRow || 0) + i + 1)] = v.note; }));
+  return out;
+}
 const letter = n => { let t = ''; while (n > 0) { n--; t = String.fromCharCode(65 + n % 26) + t; n = Math.floor(n / 26); } return t; };
 /** ผลจาก spreadsheets.get → Set ของช่องพื้นเทา เช่น 'v2.1!D100' */
 export function greyCells(sheets) {
@@ -52,7 +59,8 @@ export function parseSheet(tabs, grey = new Set()) {
   for (const c of ['C', 'P', 'AC']) for (const r of range(59, 84)) {
     const f = T(c + r); if (!f) continue;
     // หัวหมวดที่ Character Builder เขียนเป็นตัวพิมพ์ใหญ่ทั้งบรรทัด
-    if (/[A-Z]{3}/.test(f) && f === f.toUpperCase()) groups.push({ head: f, items: [] });
+    const h = f.replace(/\s*\(cont\.\)\s*$/i, ''); // หมวดที่ล้นไปคอลัมน์ถัดไปมี (cont.) ต่อท้าย
+    if (/[A-Z]{3}/.test(h) && h === h.toUpperCase()) { if (h === f || groups[groups.length - 1]?.head !== h) groups.push({ head: h, items: [] }); }
     else { if (!groups.length) groups.push({ head: '', items: [] }); groups[groups.length - 1].items.push(f); lines.push({ cell: c + r, text: f, head: groups[groups.length - 1].head }); }
   }
   // raw = ค่าจริงในช่อง # COST WEIGHT ไว้เทียบก่อนเขียน / free = แถวว่างทั้งแถว
@@ -66,11 +74,13 @@ export function parseSheet(tabs, grey = new Set()) {
     name: T('C6'), cls: T('T5'), species: T('T7'), background: T('AJ11'), alignment: T('AJ28'), level: N('AL6'), dt: N('AE7'), dtRaw: T('AE7'),
     img: /^https:\/\//.test(T('C176')) ? T('C176') : '',
     pb: N('H14'), ac: N('R12'), init: T('V12'), speed: T('Z12'), hp: N('U16'), passive: N('C45'),
-    abilities: ABIL.map(([k, s, mod], i) => ({ k, score: N('C' + s), mod: N('C' + mod), save: N('I' + (17 + i)), prof: T('H' + (17 + i)) === '1' })),
-    skills: range(25, 42).map(r => ({ name: T('J' + r), v: N('I' + r), prof: T('H' + r).toLowerCase() })).filter(s => s.name),
+    abilities: ABIL.map(([k, s, mod], i) => ({ k, score: N('C' + s), base: N('C' + (s + 1)), cell: 'C' + (s + 1), mod: N('C' + mod), save: N('I' + (17 + i)), prof: T('H' + (17 + i)) === '1' })),
+    skills: range(25, 42).map(r => ({ name: T('J' + r), v: N('I' + r), prof: T('H' + r).toLowerCase(), cell: 'H' + r, raw: at(m, 'H' + r) })).filter(s => s.name),
     attacks: range(32, 36).map(r => ({ name: T('R' + r), hit: T('Y' + r), dmg: T('AC' + r) })).filter(a => a.name),
     mastery: list('R', 37, 42), masteryCells: range(37, 42).map(r => ({ cell: 'R' + r, text: T('R' + r) })), gear: list('AC', 45, 56), langs: list('R', 45, 56),
     casting: T('C91') ? { cls: T('C91'), ability: T('U91'), dc: N('AB91'), atk: T('AI91') } : null,
+    // ช่องที่อัปเวลต่อท้ายได้ ค่าดิบไว้เทียบก่อนเขียน
+    cells: Object.fromEntries(['T5', 'AE7', 'C91', 'I51', 'I52', 'I53', 'AR60', 'AR61', 'AR62', 'AS57', ...range(45, 56).flatMap(r => ['AC' + r, 'R' + r]), ...range(32, 42).map(r => 'R' + r), ...FEATS.cols.flatMap(c => range(...FEATS.rows).map(r => c + r))].map(a => [a, at(m, a)])), resist: at(x, 'AR80'),
     slots: Object.entries(SLOT).map(([lv, c]) => ({ lv: +lv, n: N(c) || 0 })).filter(s => s.n),
     spells, features: groups, lines, items, free, coins: Object.fromEntries(Object.entries(MONEY).map(([k, c]) => [k, at(inv, c)])), money: Object.fromEntries(Object.entries(MONEY).map(([k, c]) => [k, num(at(inv, c)) || 0])),
   };

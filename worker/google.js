@@ -1,6 +1,6 @@
 // บัญชีบอทของ Google (service account) อ่านและเขียนเฉพาะ Sheet ที่เจ้าของแชร์ให้ / secret: GOOGLE_KEY = ข้อความทั้งไฟล์ .json
 import { Err, bad } from './err.js';
-import { RANGES, COLOR_RANGES, greyCells, colNum } from '../js/sheet21.js';
+import { RANGES, COLOR_RANGES, FEATS, greyCells, notesOf, colNum } from '../js/sheet21.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.metadata.readonly';
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -43,10 +43,11 @@ export async function readTabs(env, id) {
   const j = await g(env, `${S(id)}/values:batchGet?${q(RANGES)}&valueRenderOption=UNFORMATTED_VALUE`);
   return Object.fromEntries(RANGES.map((r, i) => [r.split('!')[0], j.valueRanges[i].values || []]));
 }
-/** ช่องพื้นเทา = Spell ที่เตรียมไว้ตลอด */
+/** ช่องพื้นเทา = Spell ที่เตรียมไว้ตลอด และ Note ของรายการ Feature */
 export async function readGrey(env, id) {
-  const j = await g(env, `${S(id)}?${q(COLOR_RANGES)}&fields=${encodeURIComponent('sheets(properties.title,data(startRow,startColumn,rowData.values.userEnteredFormat.backgroundColor))')}`);
-  return greyCells(j.sheets);
+  const j = await g(env, `${S(id)}?${q([...COLOR_RANGES, FEATS.range])}&fields=${encodeURIComponent('sheets(properties.title,data(startRow,startColumn,rowData.values(note,userEnteredFormat.backgroundColor)))')}`);
+  const all = notesOf(j.sheets), notes = {}; for (const [k, v] of Object.entries(all)) { const [, c, r] = /^([A-Z]+)(\d+)$/.exec(k); if (FEATS.cols.includes(c) && r >= FEATS.rows[0] && r <= FEATS.rows[1]) notes[k] = v; }
+  return { grey: greyCells(j.sheets), notes };
 }
 /** บัญชีบอทเป็น Editor ของไฟล์นี้หรือยัง (ดูอย่างเดียว ไม่เขียนอะไร) */
 export async function fileInfo(env, id) {
@@ -57,13 +58,14 @@ const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 /**
  * เขียนเฉพาะช่องที่เปลี่ยน: changes = [{ cell: 'Inventory!D12', from, to, note?, fill? }]
  * ช่องที่มีสูตรไม่แตะ / ค่าปัจจุบันไม่ตรงกับ from = มีคนแก้ไปก่อน ไม่เขียนเลยสักช่อง (from เป็น null = ไม่เทียบค่าเดิม)
+ * head: true = หัวหมวดของรายการ Feature (ตัวหนา สีเทาเข้ม), false = บรรทัดปกติ
  * note: ข้อความใน Note ของช่อง ('' = ลบ) / fill: 'grey' = พื้นเทาของ Spell ที่เตรียมไว้ตลอด, 'none' = เอาสีออก
  */
 const SUM = /^=[\d\s.,()+*/-]+$/;
 const CELL = /^(v2\.1|Additional|Inventory)!([A-Z]{1,2})(\d{1,3})$/;
 export function checkChanges(changes) {
   const ok = c => c && CELL.test(c.cell) && ['string', 'number'].includes(typeof c.to) && (c.from === null || ['string', 'number', 'boolean'].includes(typeof c.from))
-    && (typeof c.to === 'number' ? Number.isFinite(c.to) : c.to.length <= 500) && (c.note === undefined || (typeof c.note === 'string' && c.note.length <= 20000)) && [undefined, 'grey', 'none'].includes(c.fill);
+    && (typeof c.to === 'number' ? Number.isFinite(c.to) : c.to.length <= 500) && (c.note === undefined || (typeof c.note === 'string' && c.note.length <= 20000)) && [undefined, 'grey', 'none'].includes(c.fill) && [undefined, true, false].includes(c.head);
   if (!Array.isArray(changes) || changes.length > 600 || !changes.every(ok) || new Set(changes.map(c => c.cell)).size !== changes.length) bad('bad_cells');
 }
 export async function writeCells(env, id, changes) {
@@ -78,7 +80,7 @@ export async function writeCells(env, id, changes) {
   for (const c of changes) {
     if (!got.has(c.cell)) bad('google', 502);
     const v = got.get(c.cell);
-    if (typeof v === 'string' && SUM.test(v) && c.cell.startsWith('Inventory!')) continue; // พิมพ์บวกลบเลขไว้ เช่น =465-50 เขียนทับได้
+    if (typeof v === 'string' && SUM.test(v)) continue; // พิมพ์บวกลบเลขไว้ เช่น =465-50 เขียนทับได้
     if (typeof v === 'string' && v.startsWith('=')) throw new Err(409, 'formula', { cells: [c.cell] });
     if (c.from !== null && !same(v, c.from)) clash.push({ cell: c.cell, from: c.from, now: v });
   }
@@ -90,6 +92,7 @@ export async function writeCells(env, id, changes) {
     if (gid[tab] === undefined) bad('not_21', 409);
     if (c.note !== undefined) { cell.note = c.note; fields.push('note'); }
     if (c.fill) { fields.push('userEnteredFormat.backgroundColor', 'userEnteredFormat.backgroundColorStyle'); if (c.fill === 'grey') { const grey = { red: 217 / 255, green: 217 / 255, blue: 217 / 255 }; cell.userEnteredFormat = { backgroundColor: grey, backgroundColorStyle: { rgbColor: grey } }; } }
+    if (c.head !== undefined) { fields.push('userEnteredFormat.textFormat.bold', 'userEnteredFormat.textFormat.foregroundColor', 'userEnteredFormat.textFormat.foregroundColorStyle'); if (c.head) { const ink = { red: 67 / 255, green: 67 / 255, blue: 67 / 255 }; cell.userEnteredFormat = { ...cell.userEnteredFormat, textFormat: { bold: true, foregroundColor: ink, foregroundColorStyle: { rgbColor: ink } } }; } }
     return { updateCells: { rows: [{ values: [cell] }], fields: fields.join(','), start: { sheetId: gid[tab], rowIndex: +row - 1, columnIndex: colNum(col) - 1 } } };
   });
   await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });

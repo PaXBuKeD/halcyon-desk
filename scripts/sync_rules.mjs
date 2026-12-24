@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 const src = process.argv[2]; if (!src) throw new Error('ใส่โฟลเดอร์ของ Character Builder');
 const read = f => fs.readFileSync(`${src}/${f}`, 'utf8'), put = (f, t) => fs.writeFileSync(new URL('../js/rules/' + f, import.meta.url), t);
-for (const f of ['render', 'rules', 'wildshape', 'featurechoices', 'magicitems', 'filters', 'equip', 'shop']) put(f + '.js', read(`js/${f}.js`));
+for (const f of ['render', 'rules', 'wildshape', 'featurechoices', 'magicitems', 'filters', 'equip', 'shop', 'sheet', 'sheet21', 'sheetv4', 'wrap']) put(f + '.js', read(`js/${f}.js`));
 put('data.js', read('js/data.js').replace("'halcyon-builder-cache'", "'halcyon-desk-cache'")); // แคชแยกจาก Builder
 const s = read('js/sheet.js'), cut = (a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); if (i < 0 || j < 0) throw new Error('หา ' + a + ' ไม่เจอ'); return s.slice(i, j); };
 put('spellnote.js', `// สร้างจาก js/sheet.js ของ Character Builder ด้วย scripts/sync_rules.mjs\nimport { entriesToText } from './render.js';\n${cut('const SCHOOL =', '// the sheet')}${cut('export function spellNote', '// Notes for features')}`);

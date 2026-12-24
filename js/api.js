@@ -7,6 +7,7 @@ export const MSG = {
   sheet_private: 'บัญชีบอทเปิด Sheet นี้ไม่ได้', sheet_gone: 'ไม่พบไฟล์ Sheet', not_21: 'ไฟล์นี้ไม่ใช่ GSheet 2.1 ของแคมเปญ', bad_link: 'ลิงก์ Google Sheets ไม่ถูกต้อง',
   beta_lock: 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet', clash: 'Sheet นี้ผูกกับผู้เล่นมากกว่า 1 คนในทะเบียน ให้ DM แก้ทะเบียนก่อน', bad_cells: 'มีช่องที่เว็บเขียนไม่ได้ ยังไม่ได้บันทึกอะไร', no_change: 'ยังไม่ได้เปลี่ยนอะไร',
   bad_item: 'มีรายการที่ราคาหรือจำนวนใช้ไม่ได้ ยังไม่ได้บันทึกอะไร ลองโหลดหน้าใหม่', no_money: 'เงินไม่พอ ยังไม่ได้บันทึกอะไร', bag_full: 'Inventory ใน Sheet ไม่มีแถวว่างพอ ยังไม่ได้บันทึกอะไร', bad_money: 'ช่องเงินใน Sheet มีค่าที่ไม่ใช่ตัวเลข แก้ใน Sheet ก่อน',
+  bad_level: 'อัปได้ทีละ 1 Level และไม่เกิน Level 20 ยังไม่ได้บันทึกอะไร', no_dt: 'DT ไม่พอ ใช้ 10 DT ต่อ 1 Level ยังไม่ได้บันทึกอะไร',
   no_webhook: 'ยังไม่ได้ใส่ DISCORD_WEBHOOK ใน Cloudflare', hook_dead: 'Webhook ใช้ไม่ได้แล้ว สร้างใหม่ใน Discord แล้วใส่ใน Cloudflare', hook_channel: 'Webhook นี้ไม่ได้อยู่ที่ forum ตัวละคร', post_failed: 'Discord ไม่รับโพสต์นี้', post_unsure: 'Discord ไม่ตอบ อาจโพสต์ไปแล้ว ดูใน thread ก่อนส่งซ้ำ', post_expired: 'เกิน 1 วันแล้ว ให้คัดลอกข้อความไปโพสต์เอง', test_file: 'ไฟล์ทดสอบ ไม่โพสต์ลง Discord',
   not_test: 'ชื่อไฟล์ต้องมีคำว่า TEST กันเขียนโดนชีทจริง', not_editor: 'ยังไม่ได้แชร์ไฟล์ให้บัญชีบอทเป็น Editor', formula: 'ช่องที่จะเขียนมีสูตรอยู่ จึงไม่เขียนทับ ยังไม่ได้บันทึกอะไร', changed: 'Sheet ถูกแก้หลังจากเปิดหน้านี้ ยังไม่ได้บันทึกอะไร โหลดใหม่แล้วเลือกอีกครั้ง', test_failed: 'เขียนแล้วอ่านกลับไม่ตรง ตรวจช่อง DOWNTIME ของไฟล์ทดสอบ',
 };
@@ -21,6 +22,7 @@ async function demoCall(path, body) {
   mem = mem || { tabs: TABS(), grey: new Set(GREY_DEMO) };
   let post;
   if (body?.kind === 'trade') { const { tradePlan, tradeText, stamp } = await import('./trade.js'), s = parseSheet(mem.tabs, mem.grey); if (body.stamp !== stamp(s)) throw new ApiError('changed'); const p = tradePlan(s, body.log, body.notes); if (p.stop) throw new ApiError(p.stop); body = p; post = { ok: false, code: 'test_file', text: tradeText(s.name, p), retry: '' }; }
+  if (body?.kind === 'level') { const [{ levelText }, { plain }] = await Promise.all([import('./leveltext.js'), import('./trade.js')]), s = parseSheet(mem.tabs, mem.grey), hp = s.hp + (body.hpUp || 0); setCell(mem.tabs, 'v2.1!U16', hp); setCell(mem.tabs, 'v2.1!AL6', s.level + 1); if (body.dt) setCell(mem.tabs, 'v2.1!AE7', s.dt - 10); post = { ok: false, code: 'test_file', retry: '', text: levelText({ name: s.name, from: s.cls, to: body.changes.find(c => c.cell === 'v2.1!T5').to, level: s.level + 1, hpWas: s.hp, hp, dt: body.dt ? [s.dt, s.dt - 10] : null, picks: body.picks }, plain) }; }
   if (body) for (const c of body.changes) { setCell(mem.tabs, c.cell, c.to); if (c.fill) mem.grey[c.fill === 'grey' ? 'add' : 'delete'](c.cell); }
   const sheet = parseSheet(mem.tabs, mem.grey); if (t !== D.list[0].thread) Object.assign(sheet, { name: char.name, cls: char.cls });
   return { char, bot: 'tally@example.iam.gserviceaccount.com', live: true, ...(post ? { post } : {}), sheet, editor: t === D.list[0].thread, problem: '' };
