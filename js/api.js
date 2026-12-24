@@ -10,10 +10,10 @@ export const MSG = {
   bad_level: 'อัปได้ทีละ 1 Level และไม่เกิน Level 20 ยังไม่ได้บันทึกอะไร', no_dt: 'DT ไม่พอ ใช้ 10 DT ต่อ 1 Level ยังไม่ได้บันทึกอะไร',
   no_webhook: 'ยังไม่ได้ใส่ DISCORD_WEBHOOK ใน Cloudflare', hook_dead: 'Webhook ใช้ไม่ได้แล้ว สร้างใหม่ใน Discord แล้วใส่ใน Cloudflare', hook_channel: 'Webhook นี้ไม่ได้อยู่ที่ forum ตัวละคร', post_failed: 'Discord ไม่รับโพสต์นี้', post_unsure: 'Discord ไม่ตอบ อาจโพสต์ไปแล้ว ดูใน thread ก่อนส่งซ้ำ', post_expired: 'เกิน 1 วันแล้ว ให้คัดลอกข้อความไปโพสต์เอง', test_file: 'ไฟล์ทดสอบ ไม่โพสต์ลง Discord',
   rebuild_db: 'ต่อกับฐานข้อมูลคำขอ Rebuild ใน Notion ไม่ได้ แจ้ง DM', rebuild_wait: 'มีคำขอที่รอตรวจอยู่แล้ว', rebuild_used: 'เดือนนี้ Rebuild ไปแล้ว ติ๊กขอยกเว้นถ้าต้องการให้ DM พิจารณา', rebuild_why: 'บอกเหตุผลที่ขอยกเว้นก่อน', rebuild_level: 'Level ในคำขอไม่ตรงกับ Level ใน Sheet ตอนนี้ ให้แก้คำขอใน Character Builder', rebuild_gone: 'คำขอนี้ถูกตัดสินหรือยกเลิกไปแล้ว โหลดหน้าใหม่', rebuild_msg: 'เขียนบอกผู้เล่นว่าต้องแก้อะไรก่อนส่งกลับ', too_big: 'ข้อมูลใหญ่เกินไป แจ้ง DM',
-  already_21: 'Sheet นี้เป็น GSheet 2.1 แล้ว โหลดหน้าใหม่', not_old: 'ไม่รู้จักรูปแบบของ Sheet นี้ อัปเดตให้อัตโนมัติไม่ได้', upgrade_order: 'การอัปเดตไม่ต่อเนื่อง โหลดหน้าใหม่แล้วกดทำต่อ', no_undo: 'ย้อนกลับไม่ได้ เพราะแท็บเก่าถูกลบไปแล้ว',
+  upgrade_google: 'Google ไม่รับคำสั่งของขั้นนี้ ลองกดทำต่ออีกครั้ง ถ้ายังไม่ผ่านให้ย้อนกลับแล้วแจ้ง DM', already_21: 'Sheet นี้เป็น GSheet 2.1 แล้ว โหลดหน้าใหม่', not_old: 'ไม่รู้จักรูปแบบของ Sheet นี้ อัปเดตให้อัตโนมัติไม่ได้', upgrade_order: 'การอัปเดตไม่ต่อเนื่อง โหลดหน้าใหม่แล้วกดทำต่อ', no_undo: 'ย้อนกลับไม่ได้ เพราะแท็บเก่าถูกลบไปแล้ว',
   not_test: 'ชื่อไฟล์ต้องมีคำว่า TEST กันเขียนโดนชีทจริง', not_editor: 'ยังไม่ได้แชร์ไฟล์ให้บัญชีบอทเป็น Editor', formula: 'ช่องที่จะเขียนมีสูตรอยู่ จึงไม่เขียนทับ ยังไม่ได้บันทึกอะไร', changed: 'Sheet ถูกแก้หลังจากเปิดหน้านี้ ยังไม่ได้บันทึกอะไร โหลดใหม่แล้วเลือกอีกครั้ง', test_failed: 'เขียนแล้วอ่านกลับไม่ตรง ตรวจช่อง DOWNTIME ของไฟล์ทดสอบ',
 };
-export class ApiError extends Error { constructor(code, cells) { super(MSG[code] || 'เชื่อมต่อระบบไม่ได้ ลองใหม่อีกครั้ง'); this.code = code; this.cells = cells; } }
+export class ApiError extends Error { constructor(code, cells, step) { super((MSG[code] || 'เชื่อมต่อระบบไม่ได้ ลองใหม่อีกครั้ง') + (step === undefined ? '' : ` (ขั้น ${step})`)); this.code = code; this.cells = cells; } }
 let mem = null; // โหมดทดลอง: แก้ได้ แต่หายเมื่อโหลดหน้าใหม่
 async function demoCall(path, body) {
   const [{ DEMO: D, TABS, setCell, GREY_DEMO }, { parseSheet }] = await Promise.all([import('./sample.js'), import('./sheet21.js')]), t = path.split(/[/?]/)[2];
@@ -33,7 +33,7 @@ export async function call(method, path, body) {
   if (DEMO) return demoCall(path, body);
   const h = {}, t = ls.get('hd_token'); if (t) h.Authorization = 'Bearer ' + t; if (body) h['Content-Type'] = 'application/json';
   let r, j; try { r = await fetch(API_URL + path, { method, headers: h, body: body && JSON.stringify(body) }); j = await r.json(); } catch { throw new ApiError('network'); }
-  if (!r.ok) { if (j.error === 'login') ls.del('hd_token'); throw new ApiError(j.error, j.cells); }
+  if (!r.ok) { if (j.error === 'login') ls.del('hd_token'); throw new ApiError(j.error, j.cells, j.step); }
   return j;
 }
 /** บันทึก ถ้าเขียนแล้วแต่อ่าน Sheet กลับมาไม่ทัน (โควตา Google เต็ม) รอแล้วอ่านใหม่ให้เอง คืนค่าไม่มี sheet = อ่านไม่ได้จริง ๆ แต่บันทึกไปแล้ว */

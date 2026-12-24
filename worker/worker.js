@@ -163,7 +163,7 @@ async function upgradeTarget(env, user, kind, id) {
 }
 async function upgrade(env, user, kind, id, b) {
   const t = await upgradeTarget(env, user, kind, id); if (!b) return UP.look(env, t.sheet, TEMPLATE);
-  if (b.act === 'step') return UP.step(env, t.sheet, b.n, TEMPLATE); if (b.act === 'fill') return UP.fill(env, t.sheet, b);
+  if (b.act === 'step' || b.act === 'fill') try { return await (b.act === 'step' ? UP.step(env, t.sheet, b.n, TEMPLATE) : UP.fill(env, t.sheet, b)); } catch (e) { throw e.code === 'not_21' ? new Err(409, 'upgrade_google', { step: b.act === 'step' ? b.n : 'fill' }) : e; }
   if (b.act === 'finish') { const r = await UP.finish(env, t.sheet); let type = true; if (!t.test) try { await setType(env, t.sheet, 'GSheet 2.1'); } catch { type = false; } return { ...r, type, ...await reopen(env, t.sheet) }; }
   if (b.act === 'undo') { const r = await UP.undo(env, t.sheet); if (!t.test) try { await setType(env, t.sheet, 'Sheet เก่า'); } catch { /* เปลี่ยนใน Notion เองได้ */ } return r; }
   return bad('bad_kind');

@@ -10,6 +10,8 @@ import { kindOf, oldRanges, oldNotes, ATK, GEAR } from '../js/oldkinds.js';
 
 export const TABS = ['Attack Info', 'Gear Info', 'Race Info', 'Class Info', '?', 'Inventory', 'Additional', 'v2.1']; // ลำดับที่คัดลอก
 const ORDER = ['v2.1', 'Additional', 'Inventory', '?', 'Attack Info', 'Gear Info', 'Race Info', 'Class Info'], OLD = 'เก่า ', NAME = 'old_', KEY = UPKEY;
+/** เลขของชื่อช่วงในต้นฉบับรุ่นก่อน ที่ต้นฉบับปัจจุบันสร้างใหม่ไปแล้ว */
+const LOST = ['185190312'];
 /** สูตรที่ต้องลงใหม่ แบ่งเป็นก้อนละไม่เกินไม่กี่ร้อยสูตร */
 const PARTS = [['v2.1', 1, 31], ['v2.1', 32, 44], ['v2.1', 45, 200], ['Additional', 1, 14], ['Additional', 15, 81], ['Inventory', 1, 78], ['Attack Info', 1, 201], ['Class Info', 1, 332], ['Gear Info', 1, 201]];
 export const STEPS = 1 + TABS.length + 1 + PARTS.length;
@@ -61,9 +63,14 @@ export async function step(env, id, n, template) {
   if (n === TABS.length + 1) {
     // การเตือนเมื่อแก้ช่องสูตรไม่ตามมาตอนคัดลอก ใส่ให้ใหม่ / ชื่อช่วง (Named range) ที่ติดมากับแท็บเป็นชื่อเฉพาะแท็บ ทำใหม่ให้เหมือนต้นฉบับ แล้วเรียงแท็บและซ่อนแท็บเก่า
     const t = await templateMeta(env, template), at = Object.fromEntries(t.tabs.map(x => [x.sheetId, x.title])), ours = new Set(Object.values(gid)), move = (r, sheetId) => ({ ...r, sheetId });
-    await batch(env, id, [...m.tabs.filter(x => ours.has(x.sheetId)).flatMap(x => x.locks.map(p => ({ deleteProtectedRange: { protectedRangeId: p.protectedRangeId } }))), ...t.tabs.filter(x => gid[x.title] !== undefined).flatMap(x => x.locks.filter(p => p.warningOnly).map(p => ({ addProtectedRange: { protectedRange: { range: move(p.range, gid[x.title]), description: p.description || '', warningOnly: true, ...(p.unprotectedRanges ? { unprotectedRanges: p.unprotectedRanges.map(r => move(r, gid[x.title])) } : {}) } } }))),
+    const work = [...m.tabs.filter(x => ours.has(x.sheetId)).flatMap(x => x.locks.map(p => ({ deleteProtectedRange: { protectedRangeId: p.protectedRangeId } }))), ...t.tabs.filter(x => gid[x.title] !== undefined).flatMap(x => x.locks.filter(p => p.warningOnly).map(p => ({ addProtectedRange: { protectedRange: { range: move(p.range, gid[x.title]), description: p.description || '', warningOnly: true, ...(p.unprotectedRanges ? { unprotectedRanges: p.unprotectedRanges.map(r => move(r, gid[x.title])) } : {}) } } }))),
       ...m.names.filter(x => ours.has(x.range.sheetId)).map(x => ({ deleteNamedRange: { namedRangeId: x.namedRangeId } })), ...t.names.filter(x => gid[at[x.range.sheetId]] !== undefined).map(x => ({ addNamedRange: { namedRange: { name: x.name, range: { ...x.range, sheetId: gid[at[x.range.sheetId]] } } } })),
-      ...ORDER.map((x, i) => ({ updateSheetProperties: { properties: { sheetId: gid[x], index: i, hidden: false }, fields: 'index,hidden' } })), ...m.job.old.filter(([x]) => m.tabs.some(q => q.sheetId === x)).map(([sheetId]) => ({ updateSheetProperties: { properties: { sheetId, hidden: true }, fields: 'hidden' } }))]);
+      ...ORDER.map((x, i) => ({ updateSheetProperties: { properties: { sheetId: gid[x], index: i, hidden: false }, fields: 'index,hidden' } })), ...m.job.old.filter(([x]) => m.tabs.some(q => q.sheetId === x)).map(([sheetId]) => ({ updateSheetProperties: { properties: { sheetId, hidden: true }, fields: 'hidden' } }))];
+    try { await batch(env, id, work); } catch (e) {
+      // แท็บที่เคยลบทิ้งทิ้งชื่อช่วงไว้ (#REF!) Google ไม่บอกในรายชื่อแต่ไม่ให้ใช้ชื่อซ้ำ ลบด้วยเลขเดิมของชื่อนั้นซึ่งติดมาจากต้นฉบับของ Avrae
+      if (e.code !== 'not_21') throw e; const seen = new Set(m.names.map(x => x.namedRangeId)), dead = [...new Set([...t.names.map(x => x.namedRangeId), ...LOST])].filter(x => /^\d+$/.test(x) && !seen.has(x)); let k = 0;
+      for (const namedRangeId of dead.slice(0, 30)) try { await batch(env, id, [{ deleteNamedRange: { namedRangeId } }]); k++; } catch (x) { if (x.code !== 'not_21') throw x; } if (!k) throw e; await batch(env, id, work);
+    }
     return { next: n + 1 };
   }
   // สูตรที่อ้างชื่อช่วงหรือแท็บอื่น ลงใหม่ตามต้นฉบับทุกตัวอักษร (ตอนคัดลอกข้ามไฟล์ Google เปลี่ยนชื่อในสูตร)
