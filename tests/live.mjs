@@ -8,9 +8,16 @@ import { stateOf, addLevel, levelPlan } from '../js/levelup.js';
 import { restModel, startPick, restPlan } from '../js/rest.js';
 import { tradePlan, stamp, goods, sellInfo, cellOf, total, coinText } from '../js/trade.js';
 import { BAGS } from '../js/sheet21.js';
-import { makeSim, assert } from './sim.mjs';
+import { findItem } from '../js/rules/equip.js';
+import { makeSim, assert, randomizer } from './sim.mjs';
 
-const wait = ms => new Promise(r => setTimeout(r, ms)), CALC = /^v2\.1!(AR59|AL6|U16|H14|R45|C(1[358]|2[0358]|3[0358]|40)|J(2[5-9]|3\d|4[0-2]))$/;
+const wait = ms => new Promise(r => setTimeout(r, ms)), CALC = /^v2\.1!(AR59|AL6|U16|H14|C(1[358]|2[0358]|3[0358]|40)|J(2[5-9]|3\d|4[0-2]))$/;
+/** รายชื่อสุ่ม: per ตัวต่อ Class (คนละ Subclass คนละ Level) และตัวหลาย Class */
+export function sample(db, { per = 3, multi = 6, seed = 1, levels = [1, 2, 3, 4, 6, 7, 10, 13, 16, 19] } = {}) {
+  const { pick, rnd } = randomizer(seed), list = [], subs = c => R.campSubclasses(db, c).map(q => q.sheet);
+  for (const { name } of db.campaign.classes) { const left = subs(name); for (let i = 0; i < per; i++) list.push([name, left.splice(rnd(left.length), 1)[0], pick(levels)]); }
+  for (let i = 0; i < multi; i++) { const a = pick(db.campaign.classes).name, b = pick(db.campaign.classes.filter(c => c.name !== a)).name; list.push([a, pick(subs(a)), 5 + rnd(9), b]); } return list;
+}
 /** Google ให้อ่านได้ 60 ครั้งต่อนาที เต็มแล้วรอ */
 async function api(method, path, body) { for (let i = 0; ; i++) try { return await call(method, path, body); } catch (e) { if (e.code !== 'google_busy' || i > 5) throw e; out.busy++; await wait(15000); } }
 export const out = { log: [], bugs: [], ran: {}, busy: 0, done: false, now: '' };
@@ -22,7 +29,7 @@ function toChanges(T, s0) {
   const m = new Map(), L = n => { let t = ''; while (n > 0) { n--; t = String.fromCharCode(65 + n % 26) + t; n = Math.floor(n / 26); } return t; };
   const old = (cell, to, more = {}) => m.set(cell, { cell, from: null, to, ...more });
   if (s0) {
-    for (const [a, v] of Object.entries(s0.cells)) if (String(v).trim() !== '') old('v2.1!' + a, '', /^(C|P|AC)(59|6\d|7\d|8[0-4])$/.test(a) ? { note: '', head: false } : {});
+    for (const [a, v] of Object.entries(s0.cells)) if (String(v).trim() !== '' && a !== 'R45') old('v2.1!' + a, '', /^(C|P|AC)(59|6\d|7\d|8[0-4])$/.test(a) ? { note: '', head: false } : {});
     for (const x of s0.spells) { old(`${x.tab}!${x.cell}`, '', { note: '', fill: 'none' }); old(`${x.tab}!${x.box}`, x.lv ? 0 : 'c', { fill: 'none' }); }
     for (const i of s0.items) { const [q, n, c, w] = BAGS[i.bag]; old(`Inventory!${q}${i.row}`, ''); old(`Inventory!${n}${i.row}`, '', { note: '' }); old(`Inventory!${c}${i.row}`, ''); old(`Inventory!${w}${i.row}`, 0); }
     old('Additional!AR80', '');
@@ -46,7 +53,7 @@ function sameSheet(who, a, b) {
   for (const k of ['AR60', 'AR61', 'AR62', 'AS57', 'I51', 'I52', 'I53', 'C91', 'R17']) eq(k, String(a.cells[k] ?? ''), String(b.cells[k] ?? ''));
 }
 /** ค่าที่ Sheet คิดจากสูตรเอง เทียบกับ engine ของ Character Builder */
-function formulas(who, s, d) {
+function formulas(db, who, s, d) {
   const eq = (k, x, y) => { if (String(x) !== String(y)) bug(who, `สูตร ${k}: กฎ ${x} Sheet ${y}`); };
   eq('Level', d.level, s.level); eq('PB', d.pb, s.pb); eq('HP', d.hp.total, s.hp); eq('Speed', parseInt(d.speed, 10), parseInt(s.speed, 10));
   s.abilities.forEach(a => { const k = a.k.toLowerCase(); eq(a.k, d.ab[k].total, a.score); eq(a.k + ' mod', d.ab[k].mod, a.mod); });
@@ -55,6 +62,10 @@ function formulas(who, s, d) {
   for (const k of s.skills) { const x = d.skills[k.name], v = d.ab[AB[k.name]].mod + (x ? (x.exp ? 2 : 1) * d.pb : 0); if (v !== k.v) bug(who, `สูตร Skill ${k.name}: กฎ ${v} Sheet ${k.v}`); }
   const slot = {}; (d.slots || []).forEach((n, i) => { if (n) slot[i + 1] = n; }); if (d.pact) slot[d.pact.level] = (slot[d.pact.level] || 0) + d.pact.count; eq('Slots', Object.entries(slot).map(x => x.join('×')), s.slots.map(x => x.lv + '×' + x.n));
   const c = d.spellcasting.find(x => norm(x.cls) === norm(s.casting?.cls)); if (c) { const m = d.ab[c.ability]?.mod; if (m !== undefined) { eq('Spell DC', 8 + d.pb + m, s.casting.dc); eq('Spell Attack', d.pb + m, s.casting.atk); } }
+  // AC: เกราะและโล่ในช่อง EQUIPPED ITEMS
+  const worn = s.gear.map(n => findItem(db, n)).filter(Boolean), type = i => String(i.type || '').split('|')[0], armor = worn.find(i => ['LA', 'MA', 'HA'].includes(type(i))), dex = d.ab.dex.mod, free = d.acOptions.filter(o => !o.note);
+  const ac = (armor ? armor.ac + (type(armor) === 'LA' ? dex : type(armor) === 'MA' ? Math.min(2, dex) : 0) + (d.feats.some(f => norm(f.name) === 'defense') ? 1 : 0) : Math.max(...free.map(o => o.ac))) + (worn.some(i => type(i) === 'S') ? 2 : 0);
+  if (ac !== s.ac) bug(who, `สูตร AC: กฎ ${ac} Sheet ${s.ac} (${s.species} / ${s.gear.join(', ')} / ${d.acOptions.map(o => o.label + ' ' + o.ac).join(', ')})`);
   if (d.spellcasting.length && !c) bug(who, 'ช่อง Spellcasting Class ว่างหรือไม่ตรง: ' + (s.casting?.cls || 'ว่าง'));
   for (const a of s.attacks) if (!/^[+-]?\d+/.test(a.hit) || !/\d/.test(a.dmg)) bug(who, `อาวุธ ${a.name} Sheet คิดค่าไม่ได้: ${a.hit} ${a.dmg.slice(0, 40)}`);
   if (/#REF|#N\/A|#VALUE|#NAME|#DIV|#ERROR/.test(JSON.stringify(s))) bug(who, 'มีสูตรที่ error: ' + (JSON.stringify(s).match(/.{40}#(REF|N\/A|VALUE|NAME|DIV|ERROR).{10}/) || [''])[0]);
@@ -63,7 +74,7 @@ function formulas(who, s, d) {
 export async function run(id, { list = [], seed = 1, steps = ['level', 'rest', 'trade'], rounds = 1 } = {}) {
   Object.assign(out, { log: [], bugs: [], ran: {}, busy: 0, done: false }); const path = '/sheets/' + id;
   try {
-    const db = await rules(); let S = null, prev = (await api('GET', path)).sheet;
+    const db = await rules(); if (!Array.isArray(list)) list = sample(db, list); let S = null, prev = (await api('GET', path)).sheet;
     for (const [n, [cls, sub, lv, multi]] of list.entries()) {
       const who = `${sub} ${cls}${multi ? ' / ' + multi : ''} ${lv}`; out.now = who; S = makeSim(db, seed * 100 + n); const { rnd, pick } = S;
       try {
@@ -75,14 +86,14 @@ export async function run(id, { list = [], seed = 1, steps = ['level', 'rest', '
         };
         for (let l = 2; l <= lv; l++) { const x = await up(false, S.read(T)); if (x.p.stop.length) throw new Error('จำลองไม่ผ่าน: ' + x.p.stop[0]); S.write(T, x.p.changes); S.calc(T, x.p.d); d = x.p.d; }
         S.write(T, [{ cell: 'v2.1!AE7', from: null, to: 15 }, { cell: 'v2.1!R17', from: null, to: d.hp.total - 1 }]);
-        let s = await fill(path, T, prev); prev = s; count('ใส่ตัวละคร'); sameSheet(who + ' [อ่าน]', S.read(T), s); formulas(who, s, d);
+        let s = await fill(path, T, prev); prev = s; count('ใส่ตัวละคร'); sameSheet(who + ' [อ่าน]', S.read(T), s); formulas(db, who, s, d);
 
         for (let k = 0; k < rounds; k++) for (const step of steps) {
           const at0 = `${who} [${step}]`;
           if (step === 'level') {
             if ((s.level || 0) >= 20) continue; const x = await up(true, s), body = { kind: 'level', from: s.cls, changes: x.p.changes, dt: s.dt >= 10, picks: [] }; if (x.p.stop.length) { bug(at0, 'อัปไม่ได้: ' + x.p.stop[0]); continue; }
             const r = await api('POST', path + '/save', body), was = s; S.write(T, x.p.changes.map(loose)); if (body.dt) S.write(T, [{ cell: 'v2.1!AE7', from: null, to: was.dt - 10 }]); S.calc(T, x.p.d); s = prev = r.sheet || (await api('GET', path)).sheet; count('อัปเวล');
-            sameSheet(at0, S.read(T), s); formulas(at0, s, x.p.d); S.check(was, s, x.st, x.p.d, x.p, x.d0); if (s.hp !== x.p.sum.hp) bug(at0, `HP ที่บอก ${x.p.sum.hp} Sheet ${s.hp}`); if (r.post.code !== 'test_file') bug(at0, 'โพสต์: ' + r.post.code); if (/undefined|NaN|null|\[object/.test(r.post.text)) bug(at0, 'ข้อความเพี้ยน'); out.log.push(r.post.text.split('\n').slice(0, 4).join(' / ')); d = x.p.d;
+            sameSheet(at0, S.read(T), s); formulas(db, at0, s, x.p.d); S.check(was, s, x.st, x.p.d, x.p, x.d0); if (s.hp !== x.p.sum.hp) bug(at0, `HP ที่บอก ${x.p.sum.hp} Sheet ${s.hp}`); if (r.post.code !== 'test_file') bug(at0, 'โพสต์: ' + r.post.code); if (/undefined|NaN|null|\[object/.test(r.post.text)) bug(at0, 'ข้อความเพี้ยน'); out.log.push(r.post.text.split('\n').slice(0, 4).join(' / ')); d = x.p.d;
             // กดซ้ำด้วยข้อมูลเดิมต้องไม่เขียนอีก
             if (n % 4 === 0) try { await api('POST', path + '/save', body); bug(at0, 'กดซ้ำแล้วเขียนได้อีก'); } catch (e) { if (e.code !== 'changed') bug(at0, 'กดซ้ำได้ ' + e.code); }
           }
