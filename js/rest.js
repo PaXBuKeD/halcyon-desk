@@ -27,12 +27,12 @@ export function parseClasses(db, text, total) {
 const SPELL_SWAP = { Cleric: Infinity, Druid: Infinity, Artificer: Infinity, Wizard: Infinity, Paladin: 1, Ranger: 1 };
 const CANTRIP_SWAP = ['Wizard', 'Artificer'];
 const MASTERY_SWAP = { Barbarian: 1, Fighter: 1, Paladin: Infinity, Ranger: Infinity, Rogue: Infinity };
-const LINE_CHOICES = { landType: 'long', aspectWilds: 'long', huntersPrey: 'short', defensiveTactics: 'short', primalCompanion: 'long', deadThree: 'long', vestigeType: 'long', primalSpirit: 'long', wrathEmotion: 'long', harvestAspect: 'short', daemonSide: 'long', streetSavvy: 'long', northlands: 'long', occultPresence: 'long', bestialSoul: 'short' }, SPELL_LISTS = ['landType', 'harvestAspect'];
+const LINE_CHOICES = { landType: 'long', aspectWilds: 'long', huntersPrey: 'short', defensiveTactics: 'short', primalCompanion: 'long', deadThree: 'long', vestigeType: 'long', primalSpirit: 'long', wrathEmotion: 'long', harvestAspect: 'short', daemonSide: 'long', streetSavvy: 'long', fiendishRes: 'short', weaveElements: 'long', northlands: 'long', occultPresence: 'long', bestialSoul: 'short' }, SPELL_LISTS = ['landType', 'harvestAspect'];
 const DEAD3 = { Bane: 'Minor Illusion', Bhaal: 'Blade Ward', Myrkul: 'Chill Touch' };
 // ตัวเลือกที่แลกได้ 1 อย่างต่อ Long Rest: ชนิดใน campaign.otherOptions
 const POOLS = [['Bard', 'Adventurers', 14, 'Adventurer Talent'], ['Fighter', 'Blood Hound', 10, 'Blood Strike'], ['Fighter', 'Living Crucible', 18, 'Compound Option'], ['Rogue', 'Misfortune Bringer', 3, 'Misfortune']];
 // เปลี่ยนตอน Rest ได้ แต่ Sheet ไม่มีช่องที่เว็บรู้จัก: แสดงเตือนอย่างเดียว
-const MANUAL = { 'Bard|Skald|3': 'Weapon Mastery ของ Skald', 'Cleric|Dragon|3': 'ชนิดความเสียหายของ Dragon Domain', 'Druid|Entropy|3': 'Weapon Mastery ของ Circle of Entropy', 'Fighter|Banneret|3': 'ภาษาของ Banneret', 'Rogue|Phantom|3': 'Proficiency ของ Phantom', 'Warlock|Fiend|10': 'Fiendish Resilience', 'Warlock|Parasite|3': 'ตัวเลือกของ Parasite Patron', 'Wizard||18': 'Spell Mastery', 'Wizard|Materializer|3': "Artisan's Tools ของ Materializer", 'Artificer|Armorer|3': 'รุ่นของ Arcane Armor', 'Artificer||2': 'Magic Item จาก Replicate Magic Item', 'Artificer|Maverick|9': 'Work in Progress' };
+const MANUAL = { 'Bard|Skald|3': 'Weapon Mastery ของ Skald', 'Cleric|Dragon|3': 'ชนิดความเสียหายของ Dragon Domain', 'Druid|Entropy|3': 'Weapon Mastery ของ Circle of Entropy', 'Fighter|Banneret|3': 'ภาษาของ Banneret', 'Rogue|Phantom|3': 'Proficiency ของ Phantom', 'Warlock|Parasite|3': 'ตัวเลือกของ Parasite Patron', 'Wizard||18': 'Spell Mastery', 'Wizard|Materializer|3': "Artisan's Tools ของ Materializer", 'Artificer|Armorer|3': 'รุ่นของ Arcane Armor', 'Artificer||2': 'Magic Item จาก Replicate Magic Item', 'Artificer|Maverick|9': 'Work in Progress' };
 const MANUAL_NAMES = { 'Weapon Master': 'Weapon Mastery จาก Weapon Master', 'Echoing Soul': 'ตัวเลือกของ Echoing Soul', 'Boon of Energy Resistance': 'Boon of Energy Resistance', 'Zhentarim Tactics': 'Expertise จาก Zhentarim Tactics' };
 const MANUAL_SPECIES = [[/khoravar/i, 'Proficiency ของ Khoravar'], [/eladrin|sea elf|shadar-kai|astral elf|githyanki|kalashtar|gnarlborn/i, 'Proficiency ที่ได้ตอน Long Rest'], [/duskling/i, 'ตัวเลือกของ Duskling']];
 
@@ -85,7 +85,10 @@ export function restModel(db, sheet, d = null, unsure = false) {
   for (const d of FEATURE_CHOICES.filter(x => LINE_CHOICES[x.id])) {
     const c = classes.find(x => x.cls === d.cls && x.level >= d.level && sameSub(x.sub, d.sub)); if (!c) continue;
     const hit = sheet.lines.map(l => { const o = d.options.find(v => norm(l.text) === norm(v) || norm(l.text) === norm(`${d.line || d.feature}: ${v}`)); return o && { ...l, now: o, pre: norm(l.text) === norm(o) ? '' : `${d.line || d.feature}: ` }; }).filter(Boolean);
-    if (hit.length === 1) m.choices.push({ id: d.id, label: d.feature, when: LINE_CHOICES[d.id], options: d.options, ...hit[0], c }); else m.manual.push(d.feature);
+    if (hit.length === 1) m.choices.push({ id: d.id, label: d.feature, when: LINE_CHOICES[d.id], options: d.options, ...hit[0], c }); 
+    else { // Sheet มีชื่อ Feature แต่ไม่ได้จดว่าเลือกอะไร: เลือกครั้งแรกได้ (ยกเว้นตัวเลือกที่ให้ Spell เพราะต้องรู้ของเดิม)
+      const bare = hit.length || [...SPELL_LISTS, 'daemonSide', 'deadThree'].includes(d.id) ? [] : sheet.lines.filter(l => norm(l.text) === norm(d.line || d.feature)); if (bare.length === 1) m.choices.push({ id: d.id, label: d.feature, when: LINE_CHOICES[d.id], options: d.options, ...bare[0], now: '', pre: `${d.line || d.feature}: `, c }); else m.manual.push(d.feature);
+    }
   }
   for (const [cls, sub, lv, type] of POOLS) {
     if (!classes.some(x => x.cls === cls && x.level >= lv && sameSub(x.sub, sub))) continue;

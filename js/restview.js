@@ -12,7 +12,7 @@ let db = null, loading = null;
 /** โหลดข้อมูลกฎครั้งแรก (เก็บในเบราว์เซอร์ 7 วัน) */
 export function rules(onStep) {
   if (db) return Promise.resolve(db);
-  loading = loading || fetch('js/rules/campaign.json?v=43').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
+  loading = loading || fetch('js/rules/campaign.json?v=44').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
   loading.catch(() => { loading = null; }); return loading;
 }
 
@@ -24,7 +24,7 @@ export function restView(box, r, path, done) {
   const now = stateOf(db, r.sheet); let s = markAlways(r.sheet, now.always), m = restModel(db, s, now.d, now.st.speciesAsk), p = startPick(m), busy = false;
   const canSave = r.char.can && r.editor && r.live;
   const same = (a, b) => norm(a) === norm(b), bare = t => t.replace(/^[^:]+:\s*/, '');
-  const pickRow = (k, i, label, now, was, sub) => `<div class="pick${same(now, was) ? '' : ' ch'}"><span>${esc(label)}</span><button data-pick="${k}" data-i="${i}"><b>${esc(now)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<em>เปลี่ยน</em></button></div>`;
+  const pickRow = (k, i, label, now, was, sub) => `<div class="pick${same(now, was) ? '' : ' ch'}"><span>${esc(label)}</span><button data-pick="${k}" data-i="${i}"><b>${esc(now || 'ยังไม่ได้เลือก')}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<em>เปลี่ยน</em></button></div>`;
   const chip = (x, on, more) => `<li class="${on ? 'on' : ''}${more.cls || ''}">${more.lock ? `<span class="nm">${esc(x)}</span>` : `<button class="nm" data-tog="${esc(norm(x))}" aria-pressed="${on}">${esc(x)}</button>`}<button class="inf" data-inf="${esc(x)}" aria-label="อ่านคำอธิบาย ${esc(x)}">?</button></li>`;
 
   function spells() {

@@ -39,6 +39,7 @@ for (let round = 0; round < +ROUNDS; round++) for (const [cls, sub] of subs) {
       p.choice.forEach((c, i) => assert.equal(words([].concat(P.choice[i] ?? 'หาย')), words([].concat(c)), 'ตัวเลือก ' + m.choices[i].label));
       assert.equal(words(P.gifts), words(p.gifts), 'Spell จากเผ่าหรือ Feature');
       for (const k of p.fill) assert(n.s.spells.some(x => norm(x.name) === k && (x.always || !x.lv)), 'เติม Spell ที่ขาดแล้วไม่อยู่ใน Sheet ' + k);
+      if (k < 2 && rnd(2)) { const c = n.m.choices.find(c => !c.pool && c.pre && c.now && !['landType', 'harvestAspect', 'daemonSide', 'deadThree'].includes(c.id)); if (c) { write(T, [{ cell: `v2.1!${c.cell}`, from: c.text, to: c.pre.replace(/: $/, '') }]); seen['ลบตัวเลือกออกจากบรรทัด'] = (seen['ลบตัวเลือกออกจากบรรทัด'] || 0) + 1; } }
       if (k < 2 && !rnd(3)) { const g = n.s.spells.filter(x => x.always); if (g.length) { const x = pick(g); write(T, [{ cell: `${x.tab}!${x.cell}`, from: x.name, to: '', fill: 'none', note: '' }, { cell: `${x.tab}!${x.box}`, from: x.raw, to: x.lv ? 0 : 'c', fill: 'none' }]); } }
       const gone = s.lines.length - n.s.lines.length; assert.equal(gone, 0, 'จำนวนบรรทัด Feature'); assert.equal(new Set(n.s.spells.map(x => norm(x.name))).size, n.s.spells.length, 'Spell ซ้ำ');
       const e = stateOf(db, read(T)); for (const w of e.warn) assert.fail('อัปเวลหลัง Rest: ' + w);
