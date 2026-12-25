@@ -198,6 +198,7 @@ async function newSheet(env, user, b) {
   const s = parseSheet(await readTabs(env, id)) || bad('not_21', 409), tag = await maker(env, id), mine = tag?.uid === user.uid;
   if (!mine && (s.name || s.cls || s.species || s.spells.length || s.items.length)) bad('not_blank', 409);
   if (mine && !b.again) bad('ask_again', 409);
+  await syncFormulas(env, id); // สำเนาที่ทำไว้ก่อนต้นฉบับเปลี่ยน ให้ได้สูตรและแถวใหม่ก่อนกรอก
   const next = new Set(b.changes.map(c => c.cell)), clean = !mine ? [] : Object.entries(tag.cells || {}).filter(([c]) => !next.has(c)).map(([cell, was]) => ({ cell, from: null, to: ['string', 'number'].includes(typeof was) ? was : '', undo: true, note: '', ...(/^(v2\.1!(C|P|AC)(59|6\d|7\d|8[0-4]))$/.test(cell) ? { head: false } : {}), ...(REST.has(cell) && !/!(C|P|AC)(59|6\d|7\d|8[0-4])$|!R/.test(cell) ? { fill: 'none' } : {}) }));
   const list = b.changes.map(c => ({ cell: c.cell, from: null, to: c.to, note: c.note ?? (mine ? '' : undefined), fill: c.fill ?? (mine && tag.cells?.[c.cell] !== undefined && REST.has(c.cell) && !/!(C|P|AC)(59|6\d|7\d|8[0-4])$|!R/.test(c.cell) ? 'none' : undefined), head: c.head }));
   await writeCells(env, id, [...list, ...clean], { uid: user.uid, tag: mine ? tag : null, title: `${String(b.changes.find(c => c.cell === 'v2.1!C6').to).trim().slice(0, 100)} - Halcyon Chronicle` });
