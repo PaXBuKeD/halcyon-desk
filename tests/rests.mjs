@@ -29,12 +29,14 @@ for (let round = 0; round < +ROUNDS; round++) for (const [cls, sub] of subs) {
       if (m.mastery) { one(p.mastery, m.mastery.pick, x => x.name, x => weaponHtml(db, x), x => weaponItem(db, x)); seen.mastery = (seen.mastery || 0) + 1; }
       if (m.forms) { one(p.forms, m.forms.pick, x => x.name, x => beastHtml(x), x => beastItem(db, x)); seen.forms = (seen.forms || 0) + 1; }
       m.choices.forEach((c, i) => { seen[c.id + ':' + c.label] = (seen[c.id + ':' + c.label] || 0) + 1; if (c.pool) one(p.choice[i], c.pool, x => x, x => optionHtml(db, x), x => optionItem(db, x)); else { const v = pick(c.options); clean(choiceHtml(db, c, v, s)); p.choice[i] = v; } });
+      m.gifts.forEach((g, i) => { const all = new Set([...s.spells.map(x => x.name), ...p.cantrips, ...p.on, ...p.gifts].map(norm)), list = g.pick.filter(x => !all.has(norm(x.name))); if (!list.length) return; const x = pick(list); clean(spellHtml(db, x)); p.gifts[i] = x.name; seen['Spell ที่ให้เลือก: ' + g.label] = (seen['Spell ที่ให้เลือก: ' + g.label] || 0) + 1; });
       const q = restPlan(db, s, m, p); if (q.stop.length) { if (q.stop.every(x => /เตรียมไว้ตลอด|เต็ม|ช่องว่าง|เลือกซ้ำ|ได้จากตัวเลือกใหม่/.test(x))) { seen['หยุด: ' + q.stop[0].replace(/^.*? (?=เตรียม|เลือก)/, '')] = 1; continue; } assert.fail(q.stop[0]); }
       for (const t of [...q.warn, ...q.diff.map(d => `${d.kind} ${d.add || ''} ${d.del || ''}`)]) assert(!/undefined|NaN|\[object/.test(t), 'ข้อความเพี้ยน ' + t);
       write(T, q.changes); ran++; const n = load(T), P = startPick(n.m);
       const extra = new Set(n.s.spells.filter(x => x.always).map(x => norm(x.name)));
       assert.equal(words([...P.on].filter(x => !extra.has(x))), words([...p.on].filter(x => !extra.has(x))), 'Spell ที่เตรียม'); assert.equal(words(P.cantrips), words(p.cantrips.filter(x => !extra.has(norm(x)))), 'Cantrip'); assert.equal(words(P.mastery), words(p.mastery), 'Weapon Mastery'); assert.equal(words(P.forms), words(p.forms), 'Wild Shape');
       p.choice.forEach((c, i) => assert.equal(words([].concat(P.choice[i] ?? 'หาย')), words([].concat(c)), 'ตัวเลือก ' + m.choices[i].label));
+      assert.equal(words(P.gifts), words(p.gifts), 'Spell จากเผ่าหรือ Feature');
       const gone = s.lines.length - n.s.lines.length; assert.equal(gone, 0, 'จำนวนบรรทัด Feature'); assert.equal(new Set(n.s.spells.map(x => norm(x.name))).size, n.s.spells.length, 'Spell ซ้ำ');
       const e = stateOf(db, read(T)); for (const w of e.warn) assert.fail('อัปเวลหลัง Rest: ' + w);
     }

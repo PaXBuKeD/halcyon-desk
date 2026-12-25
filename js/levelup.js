@@ -251,6 +251,7 @@ export function levelPlan(db, s, st0, d0, st) {
     for (const n of book) { if (find(n)) { if (!toBook.includes(n)) stop.push(`${n} อยู่ใน Sheet แล้ว`); continue; } if (auto.has(norm(n))) { if (!toBook.includes(n)) stop.push(`${n} ได้จาก Feature ของ Level นี้แล้ว เลือก Spell อื่นลง Spellbook`); continue; } ops.add.push({ name: n, on: on.has(norm(n)) }); diff.push({ kind: 'Spellbook', add: n + (on.has(norm(n)) ? ' (เตรียมไว้)' : '') }); }
     for (const n of setDiff(p0, p1)) { if (auto.has(norm(n))) continue; const x = find(n, y => !y.always); if (!x) continue; if (c.bookMax) ops.flip.push(x); else ops.out.push(x); diff.push({ kind: 'Spell ที่เตรียม', del: n }); }
     for (const n of setDiff(p1, p0)) { const x = find(n); if (!x && book.some(b => norm(b) === norm(n))) continue; if (x?.always) { stop.push(`${n} เตรียมไว้ตลอดจาก Feature อยู่แล้ว`); continue; } if (x) { if (!x.on) ops.flip.push(x); } else ops.add.push({ name: n, on: true }); diff.push({ kind: 'Spell ที่เตรียม', add: n }); }
+    const mav = R.maverickOver(db, d.subclasses[c.cls], p1, d.level); if (mav) warn.push(mav);
     if (c.preparedMax && p1.length > c.preparedMax) warn.push(`${c.cls} เตรียม Spell ${p1.length} บท เกินจำนวนที่เตรียมได้ ${c.preparedMax} บท`);
   }
   const late = s.spells.filter(x => x.late); for (const x of late) if (!ops.grey.includes(x) && !ops.out.includes(x)) ops.grey.push(x); if (late.length) diff.push({ kind: 'เตรียมไว้ตลอดอยู่แล้ว ลงพื้นเทาในช่องให้', add: late.map(x => x.name).join(', '), quiet: true });

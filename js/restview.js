@@ -12,7 +12,7 @@ let db = null, loading = null;
 /** โหลดข้อมูลกฎครั้งแรก (เก็บในเบราว์เซอร์ 7 วัน) */
 export function rules(onStep) {
   if (db) return Promise.resolve(db);
-  loading = loading || fetch('js/rules/campaign.json?v=41').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
+  loading = loading || fetch('js/rules/campaign.json?v=42').then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
   loading.catch(() => { loading = null; }); return loading;
 }
 
@@ -39,6 +39,7 @@ export function restView(box, r, path, done) {
     if (m.cantrips) h += `<section><h2>Cantrip</h2><p class="mut">${m.cantrips.names.join(' และ ')} เปลี่ยนได้ ${m.cantrips.max} บทต่อ Long Rest</p>${m.cantrips.rows.map((x, i) => pickRow('cantrips', i, `บทที่ ${i + 1}`, p.cantrips[i], x.name)).join('')}</section>`;
     if (m.mastery) h += `<section><h2>Weapon Mastery</h2><p class="mut">${m.mastery.max === Infinity ? 'เปลี่ยนได้ทั้งหมดต่อ Long Rest' : `เปลี่ยนได้ ${m.mastery.max} อย่างต่อ Long Rest`}</p>${m.mastery.rows.map((x, i) => pickRow('mastery', i, `อย่างที่ ${i + 1}`, p.mastery[i], x.name, m.mastery.pick.find(w => same(w.name, p.mastery[i]))?.mastery)).join('')}</section>`;
     if (m.forms) h += `<section><h2>Wild Shape</h2><p class="mut">เปลี่ยนได้ 1 ร่างต่อ Long Rest</p>${m.forms.rows.map((x, i) => { const b = m.forms.pick.find(y => same(y.name, p.forms[i])); return pickRow('forms', i, `ร่างที่ ${i + 1}`, p.forms[i], x.name, b && 'CR ' + crText(crNum(b.cr))); }).join('')}</section>`;
+    if (m.gifts.length) h += `<section><h2>Spell จากเผ่าและ Feature</h2><p class="mut">เปลี่ยนได้ทุก Long Rest</p>${m.gifts.map((x, i) => pickRow('gifts', i, x.label, p.gifts[i], x.row.name)).join('')}</section>`;
     m.choices.forEach((c, i) => { h += `<section><h2>${esc(c.label)}</h2><p class="mut">${c.pool ? 'แลกได้ 1 อย่างต่อ Long Rest' : c.when === 'short' ? 'เปลี่ยนได้ทุก Short หรือ Long Rest' : 'เปลี่ยนได้ทุก Long Rest'}</p>${c.pool ? c.rows.map((x, j) => pickRow('choice', `${i}.${j}`, `อย่างที่ ${j + 1}`, p.choice[i][j], bare(x.text))).join('') : pickRow('choice', i, 'ตัวเลือก', p.choice[i], c.now)}</section>`; });
     if (m.manual.length) h += `<section><h2>แก้ใน Sheet เอง</h2><p>เปลี่ยนตอน Rest ได้เหมือนกัน แต่เว็บยังแก้ให้ไม่ได้</p><ul>${[...new Set(m.manual)].map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`;
     return h;
@@ -51,7 +52,7 @@ export function restView(box, r, path, done) {
     e.hidden = !x.diff.length;
   }
   function draw() {
-    const y = scrollY, none = !m.spells && !m.cantrips && !m.mastery && !m.forms && !m.choices.length;
+    const y = scrollY, none = !m.spells && !m.cantrips && !m.mastery && !m.forms && !m.gifts.length && !m.choices.length;
     box.innerHTML = `${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}
     ${!m.known ? '<section class="link warn"><h2>อ่าน Class ไม่ออก</h2><p>ช่อง Class & Level ใน Sheet ต้องมีชื่อ Class และเลข Level เช่น Life Cleric 5</p></section>' : none && !m.manual.length ? `<section class="empty"><h2>ไม่มีอะไรให้เปลี่ยนตอน Rest</h2><p>${m.casters.length ? 'Class นี้เปลี่ยน Spell ได้ตอนขึ้น Level เท่านั้น' : 'Class และ Subclass นี้ไม่มีตัวเลือกที่เปลี่ยนตอน Rest'}</p></section>` : `<div class="seg" role="group" aria-label="ชนิดของ Rest"><button data-r="long" aria-pressed="${p.rest === 'long'}">Long Rest</button><button data-r="short" aria-pressed="${p.rest === 'short'}">Short Rest</button></div>
     ${m.multi ? '<p class="mut">ตัวละครหลาย Class: จำนวน Spell รวมทุก Class ส่วน Spell ของ Class ที่เปลี่ยนตอนขึ้น Level เท่านั้นถูกล็อกไว้</p>' : ''}<div class="cols"><div>${spells()}</div><div>${others()}</div></div>`}<div id="rb" class="rbar" hidden></div>`;
@@ -73,6 +74,7 @@ export function restView(box, r, path, done) {
     const [a, b] = String(at).split('.').map(Number), one = (title, items, now, detail, set) => openPicker({ title, items: items.map(i => (i.off && i.id === norm(now) ? { ...i, off: '' } : i)), selected: [norm(now)], detail, done: ([id]) => { const i = items.find(x => x.id === id); if (i) { set(i); draw(); } back(); } });
     const taken = (list, i, why) => x => (list.some((n, j) => j !== i && same(n, x)) ? { off: why } : {});
     if (k === 'cantrips') { const own = taken([...p.cantrips, ...s.spells.filter(x => x.lv === 0 && !m.cantrips.rows.includes(x)).map(x => x.name)], a, 'มีอยู่แล้ว'); return one('เลือก Cantrip', m.cantrips.pick.map(d => spellItem(db, d, { group: '', ...own(d.name) })), p.cantrips[a], i => spellHtml(db, i.data), i => { p.cantrips[a] = i.data.name; }); }
+    if (k === 'gifts') { const G = m.gifts[a], own = taken([...p.gifts, ...s.spells.filter(x => x !== G.row).map(x => x.name)], a, 'มีอยู่แล้ว'); return one(G.label, G.pick.map(d => spellItem(db, d, { ...(G.pick.every(x => !x.level) ? { group: '' } : {}), ...own(d.name) })), p.gifts[a], i => spellHtml(db, i.data), i => { p.gifts[a] = i.data.name; }); }
     if (k === 'mastery') { const own = taken(p.mastery, a, 'เลือกไว้แล้ว'); return one('เลือก Weapon Mastery', m.mastery.pick.map(w => weaponItem(db, w, own(w.name))), p.mastery[a], i => weaponHtml(db, i.data), i => { p.mastery[a] = i.data.name; }); }
     if (k === 'forms') { const own = taken(p.forms, a, 'เลือกไว้แล้ว'); return one('เลือกร่าง Wild Shape', m.forms.pick.map(w => beastItem(db, w, own(w.name))), p.forms[a], i => beastHtml(i.data), i => { p.forms[a] = i.data.name; }); }
     const c = m.choices[a];

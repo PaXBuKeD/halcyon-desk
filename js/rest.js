@@ -1,6 +1,6 @@
 // กฎของ Rest: อะไรเปลี่ยนได้บ้าง และแปลงสิ่งที่เลือกเป็นช่องที่ต้องเขียน (ไม่แตะหน้าเว็บ เทสต์ใน Node ได้)
 import { norm } from './rules/data.js';
-import { campSubclasses, getClass, getSubclass, casterInfo, maxSpellLevel, progAt, masteryWeapons } from './rules/rules.js';
+import { campSubclasses, getClass, getSubclass, casterInfo, maxSpellLevel, extraPrepared, maverickOver, progAt, masteryWeapons } from './rules/rules.js';
 import { FEATURE_CHOICES, optionSpells, daemonSpells } from './rules/featurechoices.js';
 import { wildShapeRules, formProblem, beastText } from './rules/wildshape.js';
 import { spellNote } from './rules/spellnote.js';
@@ -32,9 +32,9 @@ const DEAD3 = { Bane: 'Minor Illusion', Bhaal: 'Blade Ward', Myrkul: 'Chill Touc
 // ตัวเลือกที่แลกได้ 1 อย่างต่อ Long Rest: ชนิดใน campaign.otherOptions
 const POOLS = [['Bard', 'Adventurers', 14, 'Adventurer Talent'], ['Fighter', 'Blood Hound', 10, 'Blood Strike'], ['Fighter', 'Living Crucible', 18, 'Compound Option'], ['Rogue', 'Misfortune Bringer', 3, 'Misfortune']];
 // เปลี่ยนตอน Rest ได้ แต่ Sheet ไม่มีช่องที่เว็บรู้จัก: แสดงเตือนอย่างเดียว
-const MANUAL = { 'Bard|Skald|3': 'Weapon Mastery ของ Skald', 'Cleric|Dragon|3': 'ชนิดความเสียหายของ Dragon Domain', 'Druid|Entropy|3': 'Weapon Mastery ของ Circle of Entropy', 'Fighter|Banneret|3': 'ภาษาของ Banneret', 'Rogue|Phantom|3': 'Proficiency ของ Phantom', 'Warlock|Fiend|10': 'Fiendish Resilience', 'Warlock|Parasite|3': 'ตัวเลือกของ Parasite Patron', 'Wizard||18': 'Spell Mastery', 'Wizard|Materializer|3': "Artisan's Tools ของ Materializer", 'Wizard|Occultist|3': 'Spell ที่เลือกของ Occultist', 'Artificer|Armorer|3': 'รุ่นของ Arcane Armor', 'Artificer||2': 'Magic Item จาก Replicate Magic Item', 'Artificer|Maverick|9': 'Work in Progress' };
+const MANUAL = { 'Bard|Skald|3': 'Weapon Mastery ของ Skald', 'Cleric|Dragon|3': 'ชนิดความเสียหายของ Dragon Domain', 'Druid|Entropy|3': 'Weapon Mastery ของ Circle of Entropy', 'Fighter|Banneret|3': 'ภาษาของ Banneret', 'Rogue|Phantom|3': 'Proficiency ของ Phantom', 'Warlock|Fiend|10': 'Fiendish Resilience', 'Warlock|Parasite|3': 'ตัวเลือกของ Parasite Patron', 'Wizard||18': 'Spell Mastery', 'Wizard|Materializer|3': "Artisan's Tools ของ Materializer", 'Artificer|Armorer|3': 'รุ่นของ Arcane Armor', 'Artificer||2': 'Magic Item จาก Replicate Magic Item', 'Artificer|Maverick|9': 'Work in Progress' };
 const MANUAL_NAMES = { 'Weapon Master': 'Weapon Mastery จาก Weapon Master', 'Echoing Soul': 'ตัวเลือกของ Echoing Soul', 'Boon of Energy Resistance': 'Boon of Energy Resistance', 'Zhentarim Tactics': 'Expertise จาก Zhentarim Tactics' };
-const MANUAL_SPECIES = [[/high elf|\belf, high/i, 'Cantrip ของ High Elf'], [/khoravar/i, 'Cantrip และ Proficiency ของ Khoravar'], [/eladrin|sea elf|shadar-kai|astral elf|githyanki/i, 'Proficiency ที่ได้ตอน Long Rest'], [/duskling/i, 'ตัวเลือกของ Duskling']];
+const MANUAL_SPECIES = [[/khoravar/i, 'Proficiency ของ Khoravar'], [/eladrin|sea elf|shadar-kai|astral elf|githyanki|kalashtar|gnarlborn/i, 'Proficiency ที่ได้ตอน Long Rest'], [/duskling/i, 'ตัวเลือกของ Duskling']];
 
 const sameSub = (a, b) => norm(a) === norm(b) || (a && b && norm(a).includes(norm(b)));
 export const abbr = db => db.campaign.sourceAbbr || {};
@@ -45,7 +45,7 @@ export function restModel(db, sheet, d = null) {
   for (const c of classes) {
     const cl = getClass(db, c.cls), sc = c.sub ? getSubclass(db, c.cls, c.sub) : null, i = casterInfo(db, cl, sc);
     c.cl = cl; c.sc = sc;
-    if (i) info.push({ ...c, info: i, max: maxSpellLevel(i.prog, c.level), prepared: progAt(i.prepared, c.level), cantrips: progAt(i.cantrips, c.level), swap: i.fromSubclass ? 0 : SPELL_SWAP[c.cls] || 0 });
+    if (i) info.push({ ...c, info: i, max: maxSpellLevel(i.prog, c.level), prepared: progAt(i.prepared, c.level) + extraPrepared(c.cls, sc, classes.reduce((n, x) => n + x.level, 0)), cantrips: progAt(i.cantrips, c.level), swap: i.fromSubclass ? 0 : SPELL_SWAP[c.cls] || 0 });
   }
   const rest = info.filter(c => c.swap), wiz = rest.find(c => c.cls === 'Wizard'), listers = rest.filter(c => c !== wiz), wide = Object.fromEntries(info.map(c => [c.cls, new Set(widened(db, d, c.cls).map(norm))])), inList = (c, s) => s._classes.has(c.info.listClass) || wide[c.cls].has(norm(s.name));
   const m = { classes, multi: info.length > 1, casters: info, manual: [], known: classes.length > 0 };
@@ -92,6 +92,9 @@ export function restModel(db, sheet, d = null) {
     const pool = db.campaign.otherOptions.filter(o => o.type === type).map(o => o.name), rows = sheet.lines.filter(l => pool.some(n => norm(n) === norm(l.text.replace(/^[^:]+:\s*/, ''))));
     if (rows.length) m.choices.push({ id: 'pool', label: type, when: 'long', pool, rows, max: 1 }); else m.manual.push(type);
   }
+  // Spell ที่ Feature หรือเผ่าให้เลือก และเปลี่ยนได้ทุก Long Rest (Cantrip ของ High Elf, Blood Elf และ Khoravar, สองบทของ Occultist)
+  m.gifts = []; const raceSwap = /Long Rest[^.]*replace that cantrip/i.test(JSON.stringify(d?.race?.entries || '')), occult = d?.subclasses?.Wizard?._camp.sheet === 'Occultist';
+  for (const g of d?.grants || []) { if (g.fixed || g.toBook || g.kind === 'expanded' || !((raceSwap && g.owner === 'Species') || (occult && g.id.startsWith('sub:Wizard|')))) continue; const row = g.picked?.length === 1 && sheet.spells.find(s => norm(s.name) === norm(g.picked[0]) && (s.always || !s.lv)), label = `${row?.lv === 0 || /level=0\b/.test(g.choose || '') ? 'Cantrip' : 'Spell'} จาก ${g.label}`; if (row) m.gifts.push({ label, row, pick: g.options }); else m.manual.push(label); }
   for (const [k, v] of Object.entries(MANUAL)) { const [cls, sub, lv] = k.split('|'); if (classes.some(c => c.cls === cls && c.level >= +lv && (!sub || sameSub(c.sub, sub)))) m.manual.push(v); }
   for (const [k, v] of Object.entries(MANUAL_NAMES)) if (sheet.lines.some(l => norm(l.text) === norm(k))) m.manual.push(v);
   for (const [re, v] of MANUAL_SPECIES) if (re.test(sheet.species)) m.manual.push(v);
@@ -99,7 +102,7 @@ export function restModel(db, sheet, d = null) {
 }
 
 /** สิ่งที่ผู้เล่นเลือก เริ่มจากค่าใน Sheet */
-export const startPick = m => ({ rest: 'long', on: new Set((m.spells?.rows || []).filter(r => r.on).map(r => norm(r.name))), cantrips: (m.cantrips?.rows || []).map(r => r.name), mastery: (m.mastery?.rows || []).map(r => r.name), forms: (m.forms?.rows || []).map(r => r.name), choice: m.choices.map(c => (c.pool ? c.rows.map(r => r.text.replace(/^[^:]+:\s*/, '')) : c.now)) });
+export const startPick = m => ({ rest: 'long', on: new Set((m.spells?.rows || []).filter(r => r.on).map(r => norm(r.name))), cantrips: (m.cantrips?.rows || []).map(r => r.name), mastery: (m.mastery?.rows || []).map(r => r.name), forms: (m.forms?.rows || []).map(r => r.name), gifts: (m.gifts || []).map(g => g.row.name), choice: m.choices.map(c => (c.pool ? c.rows.map(r => r.text.replace(/^[^:]+:\s*/, '')) : c.now)) });
 
 const TH = { Infinity: 'ทั้งหมด' };
 /** → { changes: ช่องที่ต้องเขียน, diff: สรุปให้คนอ่าน, warn: เกินกฎ (ทำต่อได้), stop: ทำต่อไม่ได้ } */
@@ -121,6 +124,7 @@ export function restPlan(db, sheet, m, p) {
     for (const k of p.on) if (!had.has(k) && !gets.has(k)) { const s = db.spellByName.get(k); if (!s || !S.pick.includes(s)) { stop.push(`${s?.name || k} ไม่อยู่ในรายชื่อ Spell ที่แคมเปญอนุญาตสำหรับ Level นี้`); continue; } if (sheet.spells.some(x => x.always && norm(x.name) === k)) { stop.push(`${s.name} เตรียมไว้ตลอดจาก Feature อยู่แล้ว`); continue; } n++; add.push(s); diff.push({ kind: 'Spell', add: s.name }); }
     const swaps = diff.filter(d => d.add).length;
     if (n > S.limit) warn.push(`เตรียม Spell ${n} บท เกินจำนวนที่เตรียมได้ ${S.limit} บท`);
+    const mav = m.classes.length === 1 && m.classes[0].cls === 'Artificer' ? maverickOver(db, m.classes[0].sc, [...p.on], m.classes[0].level) : ''; if (mav && diff.length) warn.push(mav);
     if (short && diff.length) { if (!S.short) late('Spell ', 1); else if (swaps > 1) warn.push('Memorize Spell เปลี่ยนได้ 1 บทต่อ Short Rest'); } else if (S.one && swaps > 1) warn.push(`${S.names.join(' และ ')} เปลี่ยน Spell ได้ 1 บทต่อ Long Rest (เปลี่ยนไป ${swaps} บท)`);
   }
 
@@ -168,6 +172,11 @@ export function restPlan(db, sheet, m, p) {
     if (k && new Set(all).size < all.length) stop.push('Cantrip ซ้ำกัน');
     if (k > C.max) warn.push(`Cantrip เปลี่ยนได้ ${C.max} บทต่อ Long Rest (เปลี่ยนไป ${k} บท)`); late('Cantrip ', k);
   }
+  (m.gifts || []).forEach((g, i) => { const n = p.gifts?.[i] ?? g.row.name; if (norm(n) === norm(g.row.name)) return; const s = spell(n); if (!s || !g.pick.includes(s)) { stop.push(`${n} ไม่อยู่ในรายชื่อที่ ${g.label} เลือกได้`); return; }
+    if (p.on.has(norm(n)) || p.cantrips.some(c => norm(c) === norm(n)) || p.gifts.some((x, j) => j !== i && norm(x) === norm(n)) || gets.has(norm(n)) || sheet.spells.some(x => (x.always || !x.lv) && x !== g.row && norm(x.name) === norm(n) && !(m.cantrips?.rows || []).includes(x))) { stop.push(`${s.name} มีอยู่แล้ว เลือกบทอื่นให้ ${g.label}`); return; }
+    const own = sheet.spells.find(x => x.lv && !x.always && x !== g.row && norm(x.name) === norm(n)); let to = g.row;
+    if (s.level !== g.row.lv) { to = free(s.level); if (!to) { stop.push(`ช่อง Spell Level ${s.level} ใน Sheet เต็ม ใส่ ${s.name} ไม่ได้`); return; } put(g.row.tab, g.row.cell, g.row.name, '', { note: '', fill: 'none' }); put(g.row.tab, g.row.box, g.row.raw, 0, { fill: 'none' }); put(to.tab, to.cell, '', s.name, { note: spellNote(s), fill: 'grey' }); put(to.tab, to.box, null, 1, { fill: 'grey' }); } else put(to.tab, to.cell, g.row.name, s.name, { note: spellNote(s) });
+    if (own) warn.push(`${s.name} มีอีกช่องใน Sheet อยู่แล้ว`); diff.push({ kind: g.label, del: g.row.name, add: s.name }); late(g.label + ' ', 1); });
   if (m.mastery) {
     const M = m.mastery; let k = 0;
     M.rows.forEach((r, i) => { const n = p.mastery[i]; if (norm(n) === norm(r.name)) return; const w = M.pick.find(x => norm(x.name) === norm(n)); if (!w) { stop.push(`${n} เลือกเป็น Weapon Mastery ไม่ได้`); return; } k++; put('v2.1', r.cell, r.text, `Weapon Mastery: ${w.name} (${w.mastery})`); diff.push({ kind: 'Weapon Mastery', del: r.name, add: w.name }); });
