@@ -11,6 +11,7 @@ import { readTabs, readGrey, fileInfo, writeCells, syncFormulas, checkChanges, r
 import { post, hasHook, hookInfo, linkCard } from './discord.js';
 import * as RB from './rebuild.js';
 import * as UP from './upgrade.js';
+import * as AT from './atlas.js';
 import { rebuildText } from '../js/rebuildtext.js';
 import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
 import { levelText } from '../js/leveltext.js';
@@ -216,6 +217,8 @@ async function setup(env) {
     tally: await one(() => hookInfo(env)),
     rebuild: await one(async () => `รอตรวจ ${(await RB.pending(env)).length} คำขอ`),
     drive: await one(async () => (await fileInfo(env, TEMPLATE)).name),
+    atlas: await one(async () => `${(await AT.places(env, true)).length} แห่ง`),
+    atlasNotes: await one(async () => { await AT.dmInfo(env, { uid: '' }, 's:check'); return 'ใช้ได้'; }),
   };
 }
 /** ทดสอบเขียนกับไฟล์สำเนา: DT +1 อ่านกลับ แล้วคืนค่าเดิม */
@@ -236,7 +239,10 @@ async function testWrite(env, user, link) {
 async function route(req, env, u, user) {
   const p = u.pathname.split('/').filter(Boolean);
   if (p[0] === 'me') return { user: user ? { name: user.name, avatar: user.avatar, dm: !!user.dm } : null, bot: user ? keyOf(env).client_email : '' };
+  if (req.method === 'GET' && p[0] === 'atlas' && !p[1]) return { list: await AT.places(env) }; // แผนที่เปิดดูได้โดยไม่ล็อกอิน
   if (!user) bad('login', 401);
+  if (p[0] === 'atlas' && !user.dm) bad('forbidden', 403);
+  if (req.method === 'GET' && p[0] === 'atlas' && p[1] === 'dm') return AT.dmInfo(env, user, u.searchParams.get('key') || '');
   if (req.method === 'GET' && p[0] === 'chars' && !p[1]) { const rows = await registry(env); return { list: rows.filter(r => r.thread).map(r => pub(r, user, rows)) }; }
   if (req.method === 'GET' && p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && !p[2]) return character(env, user, p[1], u.searchParams.has('fresh'));
   if (req.method === 'GET' && p[0] === 'setup') return user.dm ? setup(env) : bad('forbidden', 403);
@@ -249,6 +255,7 @@ async function route(req, env, u, user) {
   if (req.method === 'POST') {
     const t = await req.text(); let b = {}; if (t.length > 1e6) bad('too_big', 413);
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
+    if (p[0] === 'atlas') return p[1] === 'save' ? AT.savePlace(env, user, b) : p[1] === 'drop' ? AT.dropPlace(env, user, b) : bad('not_found', 404);
     if (up) return upgrade(env, user, p[0], p[1], b);
     if (one) return rebuildAct(env, user, p[0], p[1], b);
     if (p[0] === 'test-write') return testWrite(env, user, b.link);

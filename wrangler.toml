@@ -8,6 +8,8 @@ keep_vars = true
 [vars]
 SITE_URL = "https://paxbuked.github.io/halcyon-desk/"
 BUILDER_URL = "https://paxbuked.github.io/Halcyon-Chronicle-Character-Builder/" # ล็อกอินจาก Character Builder แล้วกลับไปที่นี่
+ATLAS_URL = "https://paxbuked.github.io/Halcyon-Chronicle-Atlas/" # ล็อกอินจาก Halcyon Atlas แล้วกลับไปที่นี่
+ATLAS_DB = "42a924cae7f881b39468ea74cc46510e" # เมืองและสถานที่ใน Notion ต้องเชื่อมกับ integration เดียวกับทะเบียน
 GUILD_ID = "1544425759861375116"
 DISCORD_CLIENT_ID = "1580537067199537214"
 DM_ROLE_ID = "1571772077281906708"
@@ -22,3 +24,9 @@ CARD_LINKS = "on"
 
 [triggers]
 crons = ["*/10 * * * *"]
+
+# โน้ตลับของ DM และประวัติการแก้ของ Halcyon Atlas (ตาราง atlas_notes, atlas_log) ใช้ฐาน D1 เดียวกับ Halcyon Bastion
+[[d1_databases]]
+binding = "ATLAS_NOTES"
+database_name = "halcyon-bastion"
+database_id = "76c1ace6-b57d-41d3-8fd9-d6b83e5a5e7a"
