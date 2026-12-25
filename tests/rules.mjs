@@ -8,7 +8,8 @@ import { landSpells } from '../js/rules/featurechoices.js';
 import { parseSheet, spellSlots, SPELLS } from '../js/sheet21.js';
 import { loadCompanions, companionOf, statHtml, statText } from '../js/statblock.js';
 import { choiceHtml, optionHtml, beastHtml, spellHtml, weaponHtml } from '../js/items.js';
-import { masteryWeapons } from '../js/rules/rules.js';
+import { masteryWeapons, newCharacter, derive, getFeat, featPickerItems, expandedSpells } from '../js/rules/rules.js';
+import { tagsToText, renderTags, entriesToText } from '../js/rules/render.js';
 import { goodsItem, goodsHtml, ownHtml } from '../js/items.js';
 import { goods } from '../js/trade.js';
 import { catalog, itemNote } from '../js/rules/shop.js';
@@ -129,6 +130,16 @@ t('Spell ที่มีแต่ในข้อความของ Feature: S
 t('ช่องบวก Ability ข้างค่าหลัก (คอลัมน์ D) ถูกนับ และตอนได้ ASI เขียนเฉพาะช่องหลัก', () => {
   const S = makeSim(db, 1), T = S.fresh(hero('Artificer', 7, { int: 15 })); setCell(T.tabs, 'v2.1!D31', 3); const s = S.read(T), a = stateOf(db, s); assert.equal(a.d.ab.int.total, 18);
   const st = addLevel(a.st, 'Artificer'); asksOf(db, s, a.st, a.d, st); st.levels[7].asi = { mode: 'asi', ab: { int: 2 } }; const p = levelPlan(db, s, a.st, a.d, st); assert.deepEqual(p.changes.filter(c => /C31|D31/.test(c.cell)).map(c => [c.cell, c.from, c.to]), [['v2.1!C31', 15, 17]]); assert(p.diff.some(d => d.add === 'INT 18 → 20'));
+});
+t('ข้อความจากหนังสือ: ป้ายทุกชนิดแสดงเป็นคำที่อ่านได้ ไม่ใช่รหัสหนังสือหรือเลขหน้า', () => {
+  for (const [x, y] of [['{@classFeature Rage|Barbarian|XPHB|1}', 'Rage'], ['{@classFeature Rage|Barbarian|XPHB|1|XPHB|rage}', 'rage'], ['{@quickref Cover||3||half cover}', 'half cover'], ['{@quickref difficult terrain||3}', 'difficult terrain'], ['{@book chapter 5|PHB|4}', 'chapter 5'], ['{@chance 10}', '10 percent'], ['{@subclass Alchemist|Artificer|EFA|EFA}', 'Alchemist'], ['{@language Primordial||Aquan}', 'Aquan'], ['{@hit 8}', '+8']]) { assert.equal(tagsToText(x), y); assert.equal(renderTags(x).replace(/<[^>]*>/g, ''), y); }
+  for (const f of [...db.classFeature.values(), ...db.subclassFeature.values(), ...db.feats, ...db.spells]) { const m = /\{@[^}]{0,40}|\bX(PHB|DMG|MM|GE)\b|undefined/.exec(entriesToText(f.entries)); assert(!m, `${f.name}: ${m?.[0]}`); }
+});
+t('Spell และ Saving Throw ที่หนังสือให้ไว้ในตารางหรือในข้อความมาถึง Sheet', () => {
+  const at = (cls, sub, n) => { const st = newCharacter(); st.species.sheet = 'Human'; st.levels = Array.from({ length: n }, (_, i) => ({ cls, ...(i === 2 ? { subclass: sub } : {}) })); return derive(db, st); }, gives = (d, n) => d.grants.some(g => (g.fixed || []).includes(n));
+  for (const [c, q, l, n] of [['Paladin', 'Valhalla', 3, 'Heroism'], ['Cleric', 'Nornbound', 5, 'Counterspell'], ['Druid', 'Fenris', 3, "Hunter's Mark"], ['Druid', 'Symbiosis', 3, 'Shillelagh'], ['Sorcerer', 'Spirit Caller', 3, 'Bless'], ['Warlock', 'Trickster', 5, 'Slow'], ['Bard', 'Choreography', 6, 'Charm Person']]) { assert(gives(at(c, q, l), n), q); assert(!gives(at(c, q, l - 1 || 1), n) || l === 3, q); }
+  for (const [c, q, l, a] of [['Fighter', 'Samurai', 7, 'wis'], ['Ranger', 'Gloom Stalker', 7, 'wis'], ['Ranger', 'Vermin Lord', 7, 'con'], ['Cleric', 'Knowledge', 6, 'int']]) { assert(at(c, q, l).saves.has(a), q); assert(!at(c, q, l - 1).saves.has(a), q); }
+  const chr = at('Wizard', 'Chronurgy', 5), dun = chr.grants.filter(g => g.kind === 'expanded').flatMap(g => expandedSpells(db, g)); assert(dun.length && dun.every(s => s.source === 'EGW'), 'Dunamancy'); assert.equal(at('Artificer', 'Maverick', 5).spellcasting[0].preparedMax - at('Artificer', 'Alchemist', 5).spellcasting[0].preparedMax, 3);
 });
 t('Daemonologist (R08): Spell สองฝ่ายลง Spellbook, Cantrip ของฝ่ายที่เลือกเตรียมไว้ตลอดนอก Spellbook, เปลี่ยนฝ่ายตอน Long Rest และเตือนเมื่อเตรียม Spell ฝ่ายตรงข้าม', () => {
   const S = makeSim(db, 1), mk = (lv, side) => hero('Wizard', lv, {}, x => { x.levels[2].subclass = 'Daemonologist'; if (side) x.levels[2].fc = { daemonSide: [side] }; x.levels[0].spells = { cantrips: ['Fire Bolt', 'Light', 'Mage Hand'], book: ['Magic Missile', 'Shield'] }; x.prepared = { Wizard: ['Magic Missile', 'Bane'] }; });

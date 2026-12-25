@@ -8,6 +8,9 @@ const at = p => new URL(p, import.meta.url), MAIN = ['v2.1', 'Additional', 'Inve
 const L = n => { let t = ''; while (n > 0) { n--; t = String.fromCharCode(65 + n % 26) + t; n = Math.floor(n / 26); } return t; };
 const j = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), book = j.content || j, now = {}, formula = new Set();
 for (const s of book.sheets) for (const d of s.data || []) (d.rowData || []).forEach((r, y) => (r.values || []).forEach((v, x) => { const u = v?.userEnteredValue; if (!u) return; const k = `${s.properties.title}!${L((d.startColumn || 0) + x + 1)}${(d.startRow || 0) + y + 1}`; now[k] = Object.values(u)[0]; if ('formulaValue' in u) formula.add(k); }));
+// สูตรที่ขึ้น error ในต้นฉบับห้ามออกไปถึง Sheet ผู้เล่น (ต้องดึงช่อง effectiveValue มาด้วย)
+const errs = book.sheets.flatMap(s => (s.data || []).flatMap(d => (d.rowData || []).flatMap((r, y) => (r.values || []).map((v, x) => v?.effectiveValue?.errorValue && `${s.properties.title}!${L((d.startColumn || 0) + x + 1)}${(d.startRow || 0) + y + 1} ${v.effectiveValue.errorValue.message || ''}`).filter(Boolean)))), seen = book.sheets.some(s => (s.data || []).some(d => (d.rowData || []).some(r => (r.values || []).some(v => v?.effectiveValue))));
+if (errs.length || !seen) { console.error(seen ? `ต้นฉบับมี error ${errs.length} ช่อง ยังไม่ได้สร้างไฟล์\n${errs.slice(0, 5).join('\n')}` : 'ไม่มีช่อง effectiveValue ตรวจ error ไม่ได้ ดึงต้นฉบับใหม่'); process.exit(1); }
 const snap = fs.existsSync(at('template.json')) ? JSON.parse(fs.readFileSync(at('template.json'), 'utf8')) : { cells: {}, old: {} }, old = snap.old;
 if (process.argv[3]) for (const [k, c] of Object.entries(JSON.parse(fs.readFileSync(process.argv[3], 'utf8')).cells)) old[k] = [...new Set([...(old[k] || []), ...c.old.map(hash)])]; // รุ่นเก่าที่รวบรวมเองครั้งแรก
 // แท็บหลัก: ตามเฉพาะช่องสูตร (ช่องอื่นเป็นของผู้เล่น) และช่องที่เคยตามมาก่อน / แท็บข้อมูล: ตามทุกช่อง
