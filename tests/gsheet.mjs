@@ -53,6 +53,7 @@ const FN = {
   isnumber: el(v => typeof v === 'number'), iserror: el(v => isE(v)), isna: el(v => isE(v) && v.e === '#N/A'), not: E1(v => { const b = bool(v); return isE(b) ? b : !b; }),
   concatenate: (...xs) => { let t = ''; for (const v of xs.flatMap(flat)) { if (isE(v)) return v; t += str(v); } return t; }, image: s => (isE(one(s)) ? one(s) : `[image ${str(one(s))}]`),
   textjoin: (d, skip, ...xs) => { const o = []; for (const v of xs.flatMap(flat)) { if (isE(v)) return v; const s = str(v); if (s !== '' || !bool(one(skip))) o.push(s); } return o.join(str(one(d))); },
+  countifs: (...z) => { const P = []; for (let i = 0; i + 1 < z.length; i += 2) P.push([flat(z[i]), crit(one(z[i + 1]))]); return P[0][0].filter((_, k) => P.every(([l, f]) => f(l[k]))).length; },
   counta: (...xs) => xs.flatMap(flat).filter(v => v !== null).length, countblank: x => flat(x).filter(v => v === null || v === '').length, countif: (x, c) => { const f = crit(one(c)); return flat(x).filter(f).length; }, sumif: (x, c, s = x) => map(k => { const f = crit(k), S = flat(s); return flat(x).reduce((n, v, i) => n + (f(v) && typeof S[i] === 'number' ? S[i] : 0), 0); }, c),
   transpose: x => { x = toArr(x); return new Arr(Array.from({ length: x.w }, (_, j) => x.a.map(r => r[j]))); }, unique: x => new Arr(toArr(x).a.filter((r, i, all) => all.findIndex(q => rowsEq(q, r)) === i)),
   array_constrain: (x, r, c) => new Arr(toArr(x).a.slice(0, num(one(r))).map(q => q.slice(0, num(one(c))))),

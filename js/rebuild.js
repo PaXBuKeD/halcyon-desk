@@ -15,7 +15,7 @@ const profs = c => [...listOf(c.I51, ', ').map(x => ['I51', x]), ...listOf(c.I52
 /** ตัวตั้งต้น: Species, Background, Class ทุก Level, ภาษา และ Spell มาจาก Sheet / Ability Score, Feat, Skill และตัวเลือกอื่นให้เลือกใหม่ เพราะ Sheet ไม่ได้จดว่าได้มาตอนไหน */
 export function prefill(db, s) {
   const { st: b, d } = stateOf(db, s), st = R.newCharacter(); if (!d) return null;
-  Object.assign(st, { name: s.name, mode: 'create', species: { ...st.species, sheet: b.species.sheet, version: b.species.version || '', option: b.species.option || '', choices: {} }, languages: [b.languages[0] || '', b.languages[1] || ''], wildShape: b.wildShape, prepared: structuredClone(b.prepared) });
+  Object.assign(st, { name: s.name, mode: 'create', species: { ...st.species, sheet: b.species.sheet, version: b.species.version || '', option: b.species.option || '', choices: b.species.choices?.option2 ? { option2: b.species.choices.option2 } : {} }, languages: [b.languages[0] || '', b.languages[1] || ''], wildShape: b.wildShape, prepared: structuredClone(b.prepared) });
   st.background.sheet = b.background.sheet; st.levels = b.levels.map(l => ({ cls: l.cls, ...(l.subclass ? { subclass: l.subclass } : {}) }));
   const pool = {}; for (const l of b.levels) { const p = (pool[l.cls] ||= { cantrips: [], book: [] }); p.cantrips.push(...(l.spells?.cantrips || [])); p.book.push(...(l.spells?.book || [])); }
   const d1 = R.derive(db, st);

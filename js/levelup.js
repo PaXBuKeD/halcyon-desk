@@ -1,7 +1,7 @@
 // อัปเวล: อ่าน Sheet กลับเป็นข้อมูลตัวละครของ Character Builder เพิ่ม 1 Level แล้วเขียนเฉพาะส่วนที่ต่างลง Sheet (ไม่แตะหน้าเว็บ เทสต์ใน Node ได้)
 import { norm, spellFilter } from './rules/data.js';
 import * as R from './rules/rules.js';
-import { choicesAt, choiceOptions, lineOf, optionSpells, daemonSpells } from './rules/featurechoices.js';
+import { choicesAt, choiceOptions, lineOf, optionSpells, daemonSpells, featChoiceDefs } from './rules/featurechoices.js';
 import { featureGroups, layoutFeatures } from './rules/sheetv4.js';
 import { build21Payload } from './rules/sheet21.js';
 import { featureNotes, classString } from './rules/sheet.js';
@@ -46,11 +46,11 @@ export function stateOf(db, s) {
   // ---- Feat: จากช่องซ่อน AR60 และหมวด ORIGIN กับ FEATS ในรายการ
   const feats = R.featPickerItems(db, ALL_FEATS), named = [...tokens(s.cells.AR60, 'feat').map(t => t.replace(/^feat:\s*/i, '')), ...lines.filter(l => /^(FEATS|ORIGIN)/i.test(l.head) || /^Feat:\s*\S/i.test(l.text)).map(l => l.text.replace(/^Feat:\s*/i, ''))], got = [];
   for (const raw of named.sort((a, b) => /\(/.test(b) - /\(/.test(a))) {
-    const abil = (/\((strength|dexterity|constitution|intelligence|wisdom|charisma)\)\s*$/i.exec(raw) || [])[1], n = abil ? raw.replace(/\s*\([^)]*\)\s*$/, '') : raw;
+    const abil = (/\((strength|dexterity|constitution|intelligence|wisdom|charisma)\)\s*$/i.exec(raw) || [])[1], told = !abil && !feats.some(f => norm(f.label) === norm(raw)) && /^(.+?)\s*\((.+)\)\s*$/.exec(raw), n = abil ? raw.replace(/\s*\([^)]*\)\s*$/, '') : told ? told[1] : raw;
     const hit = feats.find(f => norm(f.label) === norm(n)) || feats.find(f => norm(f.feat.name) === norm(n)); if (!hit) continue;
     const bareName = norm(n) === norm(hit.feat.name);
     if (got.some(g => g.name === hit.feat.name && (bareName || g.variant === hit.feat.variant))) continue;
-    got.push({ ...hit.feat, ...(bareName && hit.feat.variant && norm(hit.label) !== norm(n) ? { variant: null, sheet: null } : {}), choices: abil ? { ability: low(abil).slice(0, 3) } : {} });
+    got.push({ ...hit.feat, ...(bareName && hit.feat.variant && norm(hit.label) !== norm(n) ? { variant: null, sheet: null } : {}), choices: abil ? { ability: low(abil).slice(0, 3) } : told ? { x: toldPicks(db, hit.feat, told[2]) } : {} });
   }
   let d = R.derive(db, st); const fromBg = d.feats.find(f => f.slot === 'bg');
   st.extraFeats = got.filter(g => !(fromBg && g.name === fromBg.name && (!g.variant || !fromBg.variant || norm(g.variant) === norm(fromBg.variant))));
@@ -76,6 +76,8 @@ export function stateOf(db, s) {
     if (list.length) row.lv.options = { ...row.lv.options, [o.name]: [...(row.lv.options?.[o.name] || []), ...list] };
   }
 
+  // Enchanter: Skill ที่บวก INT จดไว้ท้ายชื่อ Feature
+  for (const l of lines) { const m = /^Enchanting Conversationalist\s*\((.+)\)$/i.exec(l.text), row = m && d.levelRows.find(r => r.clsName === 'Wizard' && r.classLevel === 3); if (row) row.lv.saidSkill = m[1].trim(); }
   // ---- ตัวเลือกที่กำหนดรายชื่อ Spell ของ Subclass (Land, Divine Affinity, Genie Kind, Vestige Spells, Harvest Aspect, Fair and Foul)
   // อ่านจากบรรทัดในรายการ Feature ก่อน ไม่มีก็ดูว่า Spell ใน Sheet ตรงกับรายชื่อไหน ยังไม่รู้ = หน้าอัปเวลถาม
   for (const row of d.levelRows) { const sc = d.subclasses[row.clsName]; for (const def of choicesAt(row, sc)) if (listChoice(def)) {
@@ -139,9 +141,12 @@ function freeSpells(db, s, d, unsure) {
 export const markAlways = (s, always) => (s.spells.some(x => !x.always && always.has(norm(x.name))) ? { ...s, spells: s.spells.map(x => (!x.always && always.has(norm(x.name)) ? { ...x, always: true, late: true } : x)) } : s);
 /** สายและตัวเลือกของ Species: เลือกอันที่ Spell กับ Trait ใน Sheet ตรงที่สุด ถ้ามีหลายอันเท่ากันและมีผลตอนอัปเวล หน้าเว็บจะถาม */
 // หลักฐานคือ Spell พื้นเทากับ Trait เท่านั้น Spell ใน Spellbook หรือที่เตรียมเองไม่บอกว่าเป็นสายไหน
+/** ตัวเลือกของ Feat ที่จดไว้ในวงเล็บ เช่น Altered (Natural Armor), Martial Adept (Riposte, Trip Attack) */
+function toldPicks(db, f, text) { const fd = db.feats.find(y => y.name === f.name && y.source === f.source), said = text.split(',').map(norm), x = {}; for (const c of featChoiceDefs(fd, db)) { const hit = c.options.filter(o => said.includes(norm(bare(o)))).slice(0, c.count || 1); if (hit.length) x[c.id] = hit; } return x; }
 function speciesOf(db, s, st, sp) {
   const vers = sp.chooseVersion ? R.speciesVersions(db, sp).map(v => v._versionName) : [''], opts = sp.options?.length ? sp.options : [''], have = new Set([...s.spells.filter(x => x.always), ...s.lines.map(l => ({ name: l.text }))].map(x => norm(x.name)));
-  const all = vers.flatMap(version => opts.map(option => ({ version, option: option.option || '' }))); if (all.length < 2) return;
+  const told = R.readTraitOptions(sp, s.lines.map(l => l.text)); if (told.length) { Object.assign(st.species, { option: told[0], version: sp.chooseVersion ? R.versionFor(db, sp, told[0]) : '' }); if (told[1]) st.species.choices.option2 = told[1]; return; }
+  const all = sp.chooseVersion && sp.options?.length ? opts.map(o => ({ version: R.versionFor(db, sp, o.option), option: o.option })) : vers.flatMap(version => opts.map(option => ({ version, option: option.option || '' }))); if (all.length < 2) return;
   const rate = c => { const race = R.getRace(db, { species: { ...st.species, ...c } }), g = R.grantsFrom(race?.additionalSpells, st.levels.length, 'x', race?._versionName || c.version || c.option).grants.flatMap(x => x.fixed || []); return g.filter(n => have.has(norm(n))).length * 10 - g.filter(n => !have.has(norm(n))).length * 3 + (race?.entries || []).filter(e => e?.name && have.has(norm(e.name))).length; };
   const r = all.map(c => ({ ...c, n: rate(c) })).sort((a, b) => b.n - a.n);
   Object.assign(st.species, { version: r[0].version, option: r[0].option }); if (r[0].n === r[1].n) st.speciesAsk = all;
@@ -152,7 +157,7 @@ export function classChoices(db, d) {
   const own = d.classOrder, ok = c => R.meetsPrimary(R.getClass(db, c), d.ab), need = c => `${c} ต้องมี ${R.primaryText(R.getClass(db, c))} 13`;
   return db.campaign.classes.map(c => c.name).sort((a, b) => own.includes(b) - own.includes(a)).map(cls => { const now = d.classLevels[cls] || 0, bad = now ? [] : [...own, cls].filter(c => !ok(c)); return { cls, now, multi: !now, warn: bad.length ? `เงื่อนไข Multiclass ไม่ครบ: ${bad.map(need).join(', ')}` : '' }; });
 }
-export function addLevel(st0, cls) { const st = structuredClone(st0); st.lockedLevels = st0.levels.length; st.levels.push({ cls }); return st; }
+export function addLevel(st0, cls) { const st = structuredClone(st0); delete st.swap; st.lockedLevels = st0.levels.length; st.levels.push({ cls }); return st; }
 export const lastRow = d => d.levelRows[d.levelRows.length - 1];
 
 const setDiff = (a, b) => { const s = new Set(b.map(norm)); return a.filter(x => !s.has(norm(x))); };
