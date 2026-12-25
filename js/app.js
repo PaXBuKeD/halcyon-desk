@@ -28,7 +28,7 @@ async function home(n) {
 }
 
 const WHY = {
-  beyond: ['ตัวละครนี้ใช้ D&D Beyond', 'เว็บนี้แก้ได้เฉพาะ GSheet 2.1 ของแคมเปญ ถ้าอยากย้ายมา สร้าง Sheet ใหม่ใน <a href="https://paxbuked.github.io/Halcyon-Chronicle-Character-Builder/" target="_blank" rel="noopener">Character Builder</a> แล้วกด "อัปเดตการ์ด" ในหัวโพสต์ของ thread เพื่อเปลี่ยนลิงก์ Sheet'],
+  beyond: ['ตัวละครนี้ใช้ D&D Beyond', 'เว็บนี้แก้ได้เฉพาะ GSheet 2.1 ของแคมเปญ ถ้าอยากย้ายมา สร้าง Sheet ใหม่ (สร้างได้ถึง Level 5 แล้วอัปต่อในเว็บนี้โดยไม่ใช้ DT แจ้ง DM ให้ตรวจ) ใน <a href="https://paxbuked.github.io/Halcyon-Chronicle-Character-Builder/" target="_blank" rel="noopener">Character Builder</a> แล้วกด "อัปเดตการ์ด" ในหัวโพสต์ของ thread เพื่อเปลี่ยนลิงก์ Sheet'],
   no_link: ['ยังไม่มีลิงก์ Sheet ในทะเบียน', 'กด "อัปเดตการ์ด" ในหัวโพสต์ของ thread แล้วใส่ลิงก์ Sheet'],
   not_21: ['Sheet นี้เป็นรุ่นเก่า', 'เว็บนี้อ่านและแก้ได้เฉพาะ GSheet 2.1 ของแคมเปญ เล่นต่อด้วย Sheet เดิมได้ตามปกติ หรือให้ Tally อัปเดตเป็น GSheet 2.1 ในไฟล์เดิมให้ ข้อมูลตัวละครย้ายไปด้วยและย้อนกลับได้'],
   upgrade_busy: ['Sheet นี้อัปเดตเป็น GSheet 2.1 ค้างอยู่', 'แท็บเก่ายังอยู่ครบ เปิดหน้าอัปเดตเพื่อทำต่อหรือย้อนกลับ'],

@@ -4,7 +4,7 @@ import * as R from './rules/rules.js';
 import { choicesAt, optionSpells, choiceOptions, featChoiceDefs, featExpertiseCount } from './rules/featurechoices.js';
 import { renderEntries } from './rules/render.js';
 import { formProblem } from './rules/wildshape.js';
-import { LEVEL5_ITEMS, PLUS1_WEAPONS } from './rules/magicitems.js';
+import { LEVEL5_ITEMS, PLUS1_CHOICES } from './rules/magicitems.js';
 import { r08, spellItem, spellHtml, weaponItem, weaponHtml, beastItem, beastHtml, ownText } from './items.js';
 import { companionOf, statHtml } from './statblock.js';
 import { choiceEntries } from './rest.js';
@@ -82,7 +82,7 @@ export function asksOf(db, s, st0, d0, st) {
       if (!c.boon) push({ key: 'asi', title: 'Ability Score Improvement', items: [plain('asi', { label: 'เพิ่ม Ability Score', sub: '+2 ให้ค่าเดียว หรือ +1 สองค่า' }), plain('feat', { label: 'รับ Feat' })], detail: i => `<h3>${esc(i.label)}</h3>${body(optionText(db, row, sc, 'Ability Score Improvement') || R.classFeaturesAt(db, row.cls, row.classLevel).find(f => /Ability Score/.test(f.ref))?.data?.entries)}`, picked: a.mode ? [a.mode] : [], set: ([v]) => { if (v !== a.mode) { R.clearFeatSlot(st, slot); lv.asi = { mode: v }; } } });
       if (a.mode === 'asi') push({ key: 'asiAb', title: 'เพิ่ม Ability Score', hint: 'เลือกค่าเดียวได้ +2 เลือกสองค่าได้ +1 ทั้งคู่', count: 2, min: 1, items: R.ABIL.map(k => plain(k, { label: R.ABIL_FULL[k], sub: 'ตอนนี้ ' + d0.ab[k].total, ...(d0.ab[k].total >= 20 ? { off: 'ถึง 20 แล้ว' } : {}) })), picked: Object.keys(a.ab || {}), set: v => { a.ab = v.length === 1 ? { [v[0]]: 2 } : Object.fromEntries(v.slice(0, 2).map(k => [k, 1])); } });
       if (a.mode === 'feat') {
-        const items = featItems(db, st, d, c.boon ? ['epicBoons', 'generalFeats', 'originFeats', 'darkGifts'] : ['generalFeats', 'originFeats', 'darkGifts', 'feats2014'], slot), now = a.feat && items.find(i => i.data.f.name === a.feat.name && i.data.f.source === a.feat.source && i.data.f.sheet === a.feat.sheet);
+        const items = featItems(db, st, d, c.boon ? ['epicBoons', 'generalFeats', 'originFeats'] : ['generalFeats', 'originFeats', 'feats2014'], slot), now = a.feat && items.find(i => i.data.f.name === a.feat.name && i.data.f.source === a.feat.source && i.data.f.sheet === a.feat.sheet);
         push({ key: 'feat', title: c.boon ? 'Epic Boon หรือ Feat' : 'Feat', items, detail: featHtml, picked: now ? [now.id] : [], set: ([v]) => { const i = items.find(x => x.id === v); if (!i || v === now?.id) return; a.feat = { ...i.data.f }; a.featChoices = {}; R.clearFeatSlot(st, slot); } });
         if (a.feat) featAsks(db, st, d, a.feat, slot, () => (a.featChoices = a.featChoices || {}), out);
       }
@@ -142,7 +142,7 @@ export function asksOf(db, s, st0, d0, st) {
   if (d.wildShape && cls === 'Druid' && (d.wildShape.count > (d0.wildShape?.count || 0) || d.wildShape.maxCR > (d0.wildShape?.maxCR || 0))) push({ key: 'wild', title: 'ร่าง Wild Shape', hint: `CR ไม่เกิน ${d.wildShape.maxCR === 0.25 ? '1/4' : d.wildShape.maxCR === 0.5 ? '1/2' : d.wildShape.maxCR}`, count: d.wildShape.count, items: db.beasts.filter(b => !formProblem(b, d.wildShape)).map(b => ({ ...beastItem(db, b), id: b.name })), detail: i => beastHtml(i.data), picked: d.wildShape.chosen, set: v => { st.wildShape = v; } });
   if (d.level === 5) {
     const m = st.magicItem = st.magicItem || {}; push({ key: 'mi', title: 'Magic Item ของ Level 5', hint: 'ตามกฎ R01 Character ที่เริ่มจาก Level 1 ได้ 1 ชิ้น', soft: true, items: LEVEL5_ITEMS.map(i => plain(i.name, { sub: i.suits, data: i })), detail: i => `<h3>${esc(i.label)}</h3><p class="mut">เหมาะกับ ${esc(i.data.suits)}</p><div class="ent">${ownText(db, i.data.data || i.data.name) || '<p>+1 ให้ Attack roll และ Damage roll (อาวุธ) หรือ AC (โล่)</p>'}</div>`, picked: m.name ? [m.name] : [], set: ([v]) => { st.magicItem = { name: v }; } });
-    if (m.name === 'Weapon, +1') push({ key: 'miw', title: 'อาวุธที่เป็น +1', items: PLUS1_WEAPONS.map(n => { const w = R.masteryWeapons(db).find(x => x.name === n); return w ? { ...weaponItem(db, w), id: n } : plain(n); }), detail: i => (i.data ? weaponHtml(db, i.data) : `<h3>${esc(i.label)}</h3>${none}`), picked: m.weapon ? [m.weapon] : [], set: ([v]) => { m.weapon = v; } });
+    if (m.name === 'Weapon, +1') push({ key: 'miw', title: 'อาวุธที่เป็น +1', items: PLUS1_CHOICES.map(n => { const w = R.masteryWeapons(db).find(x => x.name === n); return w ? { ...weaponItem(db, w), id: n } : plain(n); }), detail: i => (i.data ? weaponHtml(db, i.data) : `<h3>${esc(i.label)}</h3>${none}`), picked: m.weapon ? [m.weapon] : [], set: ([v]) => { m.weapon = v; } });
   }
   return { asks: out, d };
 }
