@@ -1,0 +1,154 @@
+embed <drac2>
+# Halcyon Chronicles: สร้าง CC ของตัวละครที่ active
+#   !hcc                 Hit Dice และ Feature หลักของ Class (ไม่ต้องใช้ Halcyon Desk)
+#   !hcc set 1/1 ชื่อ ...   ข้อความจากแท็บ Avrae ใน Halcyon Desk (ครบทุกอย่างรวม DT)
+#   !hcc clear            ลบ CC ที่คำสั่งนี้สร้างทั้งหมด
+raw = """&*&""".strip()
+ch = character()
+p = ctx.prefix
+lines = [x.strip() for x in raw.split("\n")]
+head = [x for x in lines[0].split(" ") if x]
+mode = head[0].lower() if head else ""
+SHORT = {"STR": "strengthMod", "DEX": "dexterityMod", "CON": "constitutionMod", "INT": "intelligenceMod", "WIS": "wisdomMod", "CHA": "charismaMod", "PB": "proficiencyBonus"}
+RESET = {"s": "short", "l": "long", "n": "none"}
+mine = load_json(ch.get_cvar("hccNames", "[]"))
+made, kept, gone, rows, note, title = [], [], [], [], "", ""
+
+def plain(t):
+    for c in ".$|;\\{}<>\"“”„‟«»‹›「」『』《》〈〉":
+        t = t.replace(c, "")
+    return " ".join([w.lstrip("'‘’") for w in t.replace("’", "'").split(" ") if w.lstrip("'‘’")])
+
+def put(name, top, back, text):
+    # มีอยู่แล้ว = แก้เฉพาะจำนวนสูงสุดและการคืน ไม่ล้างจำนวนที่เหลือ
+    for k in SHORT:
+        top = top.replace(k, SHORT[k])
+    more = back[1:]
+    extra = more.startswith("+")
+    more = more.lstrip("+")
+    to = more[1:] if more.startswith("=") else None
+    by = more if more and not to else None
+    desc = text or None
+    if extra:
+        desc = f"Short Rest: ได้คืน 1 ครั้ง พิมพ์ {p}cc \"{name}\" +1" + (f"\n{text}" if text else "")
+    if ch.cc_exists(name):
+        old = ch.cc(name)
+        full = old.value >= old.max
+        c = ch.edit_cc(name, "0", top, RESET[back[0]], None, to, by, None, desc)
+        if full and not to:
+            c.set(c.max)
+        kept.append(name)
+    else:
+        c = ch.create_cc_nx(name, "0", top, RESET[back[0]], None, to, by, None, desc)
+        made.append(name)
+    if c.max <= 10:
+        c = ch.edit_cc(name, dispType="bubble")
+    rows.append(f"**{name}** {c}")
+
+if mode == "clear":
+    for n in mine:
+        if ch.cc_exists(n):
+            ch.delete_cc(n)
+            gone.append(n)
+    ch.delete_cvar("hccNames")
+    ch.delete_cvar("hccPart")
+    title = f"ลบ CC ของ {ch.name} แล้ว {len(gone)} รายการ"
+elif mode == "set" and len(head) > 2 and "/" in head[1]:
+    who = " ".join(head[2:])
+    if plain(who).lower() != plain(ch.name).lower():
+        title = "ยังไม่ได้สร้าง CC"
+        note = f"ข้อความนี้เป็นของ {who} แต่ตัวละครที่ active อยู่คือ {ch.name}\nเปลี่ยนด้วย `{p}char {who}` แล้ววางใหม่ ถ้าเพิ่งเปลี่ยนชื่อใน Sheet ให้พิมพ์ `{p}update` ก่อน"
+    else:
+        part, total = int(head[1].split("/")[0]), int(head[1].split("/")[1])
+        now = [] if part == 1 else load_json(ch.get_cvar("hccPart", "[]"))
+        for x in lines[1:]:
+            f = [y.strip() for y in x.split("|")]
+            if len(f) < 2 or not f[0]:
+                continue
+            if f[0] == "DT":
+                c = ch.create_cc("DT", "0", None, "none", None, None, None, "Downtime", "ยอดใน Sheet ตอนที่วางข้อความนี้ ถ้าใช้หรือได้ DT ให้แก้ใน Sheet")
+                c.set(int(f[1]))
+                rows.append(f"**DT** {c.value}")
+            elif len(f) > 2 and f[2] and f[2][0] in RESET:
+                put(f[0], f[1], f[2], f[3] if len(f) > 3 else "")
+            else:
+                continue
+            now.append(f[0])
+        if part < total:
+            ch.set_cvar("hccPart", dump_json(now))
+            note = f"ส่วนที่ {part} จาก {total} วางส่วนถัดไปต่อได้เลย"
+        else:
+            for n in mine:
+                if n not in now and ch.cc_exists(n):
+                    ch.delete_cc(n)
+                    gone.append(n)
+            ch.delete_cvar("hccPart")
+            ch.set_cvar("hccNames", dump_json(now))
+        title = f"CC ของ {ch.name}"
+elif mode:
+    title = "วิธีใช้"
+    note = f"`{p}hcc` สร้าง Hit Dice และ Feature หลักของ Class\n`{p}hcc clear` ลบ CC ที่คำสั่งนี้สร้าง\nถ้าอยากได้ครบทั้ง Subclass, Feat, Species, Magic Item และ DT ให้คัดลอกข้อความจากแท็บ Avrae ใน Halcyon Desk"
+else:
+    L = {c: ch.levels.get(c) for c in ["Artificer", "Barbarian", "Bard", "Cleric", "Druid", "Fighter", "Monk", "Paladin", "Ranger", "Rogue", "Sorcerer", "Warlock", "Wizard"]}
+    die = {"Barbarian": 12, "Fighter": 10, "Paladin": 10, "Ranger": 10, "Sorcerer": 6, "Wizard": 6}
+
+    def step(l, *at):
+        # at = Level ที่ได้เพิ่มทีละ 1
+        return len([a for a in at if l >= a])
+
+    for d in [12, 10, 8, 6]:
+        n = sum([L[c] for c in L if die.get(c, 8) == d])
+        if n:
+            put(f"Hit Dice (d{d})", str(n), "l", "")
+    two = L.Cleric > 1 and L.Paladin > 2
+    base = [
+        ["Rage", L.Barbarian and 1 + step(L.Barbarian, 1, 3, 6, 12, 17), "l+", ""],
+        ["Persistent Rage", step(L.Barbarian, 15), "l", ""],
+        ["Bardic Inspiration", L.Bard and "max(1,CHA)", "s" if L.Bard >= 5 else "l", ""],
+        ["Channel Divinity (Cleric)" if two else "Channel Divinity", L.Cleric > 1 and 1 + step(L.Cleric, 2, 6, 18), "l+", ""],
+        ["Divine Intervention", step(L.Cleric, 10), "l", ""],
+        ["Wild Shape", L.Druid > 1 and 1 + step(L.Druid, 2, 6, 17), "l+", ""],
+        ["Wild Resurgence", step(L.Druid, 5), "l", ""],
+        ["Nature Magician", step(L.Druid, 20), "l", ""],
+        ["Second Wind", L.Fighter and 1 + step(L.Fighter, 1, 4, 10), "l+", ""],
+        ["Action Surge", step(L.Fighter, 2, 17), "s", ""],
+        ["Indomitable", step(L.Fighter, 9, 13, 17), "l", ""],
+        ["Focus Points", L.Monk > 1 and L.Monk, "s", ""],
+        ["Uncanny Metabolism", step(L.Monk, 2), "l", ""],
+        ["Lay on Hands", L.Paladin * 5, "l", ""],
+        ["Channel Divinity (Paladin)" if two else "Channel Divinity", L.Paladin > 2 and 1 + step(L.Paladin, 3, 11), "l+", ""],
+        ["Faithful Steed", step(L.Paladin, 5), "l", ""],
+        ["Favored Enemy", L.Ranger and 1 + step(L.Ranger, 1, 5, 9, 13, 17), "l", ""],
+        ["Tireless", L.Ranger >= 10 and "max(1,WIS)", "l", ""],
+        ["Nature's Veil", L.Ranger >= 14 and "max(1,WIS)", "l", ""],
+        ["Stroke of Luck", step(L.Rogue, 20), "s", ""],
+        ["Sorcery Points", L.Sorcerer > 1 and L.Sorcerer, "l", ""],
+        ["Innate Sorcery", L.Sorcerer and 2, "l", ""],
+        ["Sorcerous Restoration", step(L.Sorcerer, 5), "l", ""],
+        ["Magical Cunning", step(L.Warlock, 2), "l", ""],
+        ["Contact Patron", step(L.Warlock, 9), "l", ""],
+        ["Mystic Arcanum (Level 6)", step(L.Warlock, 11), "l", ""],
+        ["Mystic Arcanum (Level 7)", step(L.Warlock, 13), "l", ""],
+        ["Mystic Arcanum (Level 8)", step(L.Warlock, 15), "l", ""],
+        ["Mystic Arcanum (Level 9)", step(L.Warlock, 17), "l", ""],
+        ["Arcane Recovery", step(L.Wizard, 1), "l", f"คืน Spell slot รวมไม่เกิน Level {(L.Wizard + 1) // 2}"],
+        ["Tinker's Magic", L.Artificer and "max(1,INT)", "l", ""],
+        ["Drain Magic Item", step(L.Artificer, 6), "l", ""],
+        ["Transmute Magic Item", step(L.Artificer, 6), "l", ""],
+        ["Flash of Genius", L.Artificer >= 7 and "max(1,INT)", "s" if L.Artificer >= 20 else ("l+" if L.Artificer >= 14 else "l"), ""],
+    ]
+    for b in base:
+        if b[1]:
+            put(b[0], str(b[1]), b[2], b[3])
+    ch.set_cvar("hccNames", dump_json(mine + [n for n in made + kept if n not in mine]))
+    title = f"CC ของ {ch.name}"
+    note = "ชุดนี้มีเฉพาะ Hit Dice และ Feature หลักของ Class ถ้าอยากได้ครบให้ใช้แท็บ Avrae ใน Halcyon Desk"
+
+text = "\n".join(rows)
+if len(text) > 3500:
+    text = text[:3500].rpartition("\n")[0] + "\n…"
+count = f"สร้างใหม่ {len(made)} / อัปเดต {len(kept)} / ลบ {len(gone)}" if rows else ""
+desc = "\n\n".join([x for x in [text, note] if x]).replace('"', "'")
+title = title.replace('"', "'")
+return f'-title "{title}" -desc "{desc}" -footer "{count}" -color {color}'
+</drac2>
