@@ -75,6 +75,7 @@ function thing(db, name) {
 }
 export const ownText = (db, name) => thing(db, name);
 export function goodsHtml(db, e) {
+  if (e.custom) return `<h3>${esc(e.name)}</h3><p class="mut">พิมพ์เอง</p>${price(coinText(e.cp), e.w ? `${e.w} lb.` : 'ต่อชิ้น')}<div class="ent">${thing(db, e.name)}</div>`;
   if (['Spell Scroll', 'Spellcasting Service'].includes(e.cat)) {
     const sp = spellOf(db, e), mat = sp?.components?.m?.cost && e.cat === 'Spell Scroll' ? `รวมค่า Material ${coinText(sp.components.m.cost)}` : '';
     return price(coinText(e.cp), e.service ? 'ต่อครั้ง ไม่เพิ่มของใน Inventory' : 'ต่อม้วน ' + mat) + spellHtml(db, sp);

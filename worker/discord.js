@@ -23,10 +23,11 @@ export async function hookInfo(env) {
 
 /** การ์ดหัวโพสต์ = ข้อความแรกของ thread (ID เดียวกับ thread) แก้ได้เฉพาะโพสต์ที่ webhook ตัวนี้เป็นคนโพสต์ */
 const PAGE = env => env.SITE_URL + '#/c/', MARK = '🛠️ ';
-export const cardLine = (env, thread) => `${MARK}[**Halcyon Desk (Beta)**](<${PAGE(env)}${thread}>) อัปเวล Rest และซื้อขายของในเว็บ\n-# Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug รายงานได้เสมอที่ <#${env.BUG_CHANNEL}>`;
-export function withLink(env, thread, content) {
+const USE = 'อัปเวล Rest และซื้อขายของในเว็บ', WHAT = type => (type === 'GSheet 2.1' ? USE : /beyond/i.test(type) ? 'ใช้ได้กับ GSheet 2.1 สร้าง Sheet ใหม่ได้ใน Character Builder' : `ให้ Tally อัปเดต Sheet เป็น GSheet 2.1 แล้ว${USE}ได้`);
+export const cardLine = (env, thread, type = 'GSheet 2.1') => `${MARK}[**Halcyon Desk (Beta)**](<${PAGE(env)}${thread}>) ${WHAT(type)}\n-# Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug รายงานได้เสมอที่ <#${env.BUG_CHANNEL}>`;
+export function withLink(env, thread, content, type) {
   const lines = String(content || '').split('\n'), i = lines.findIndex(l => l.includes(PAGE(env)));
-  if (i >= 0) lines.splice(i, /^-# Beta /.test(lines[i + 1] || '') ? 2 : 1, cardLine(env, thread)); else lines.push(cardLine(env, thread));
+  if (i >= 0) lines.splice(i, /^-# Beta /.test(lines[i + 1] || '') ? 2 : 1, cardLine(env, thread, type)); else lines.push(cardLine(env, thread, type));
   return lines.join('\n').trim();
 }
 async function starter(env, thread, init) {
@@ -37,8 +38,8 @@ async function starter(env, thread, init) {
   }
 }
 /** ใส่ลิงก์ในการ์ด: มีอยู่แล้ว = ไม่แก้ / dry = ดูอย่างเดียว */
-export async function linkCard(env, thread, dry) {
-  const m = await starter(env, thread), content = withLink(env, thread, m.content); if (content === (m.content || '').trim()) return 'same';
+export async function linkCard(env, thread, dry, type) {
+  const m = await starter(env, thread), content = withLink(env, thread, m.content, type); if (content === (m.content || '').trim()) return 'same';
   if (content.length > 2000) bad('card_long', 409); if (dry) return { from: m.content, to: content, embeds: (m.embeds || []).length, files: (m.attachments || []).length };
   const n = await starter(env, thread, { method: 'PATCH', body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) }); return (n.attachments || []).length === (m.attachments || []).length && (n.embeds || []).length === (m.embeds || []).length ? 'added' : 'check';
 }

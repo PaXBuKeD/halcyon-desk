@@ -40,7 +40,7 @@ const sameSub = (a, b) => norm(a) === norm(b) || (a && b && norm(a).includes(nor
 export const abbr = db => db.campaign.sourceAbbr || {};
 
 /** อ่าน Sheet แล้วบอกว่าเปลี่ยนอะไรได้บ้าง (d = ผลจาก stateOf ใช้ดู Spell ที่ Subclass เพิ่มเข้ารายชื่อของ Class) */
-export function restModel(db, sheet, d = null) {
+export function restModel(db, sheet, d = null, unsure = false) {
   const classes = parseClasses(db, sheet.cls, sheet.level), info = [];
   for (const c of classes) {
     const cl = getClass(db, c.cls), sc = c.sub ? getSubclass(db, c.cls, c.sub) : null, i = casterInfo(db, cl, sc);
@@ -95,6 +95,8 @@ export function restModel(db, sheet, d = null) {
   // Spell ที่ Feature หรือเผ่าให้เลือก และเปลี่ยนได้ทุก Long Rest (Cantrip ของ High Elf, Blood Elf และ Khoravar, สองบทของ Occultist)
   m.gifts = []; const raceSwap = /Long Rest[^.]*replace that cantrip/i.test(JSON.stringify(d?.race?.entries || '')), occult = d?.subclasses?.Wizard?._camp.sheet === 'Occultist';
   for (const g of d?.grants || []) { if (g.fixed || g.toBook || g.kind === 'expanded' || !((raceSwap && g.owner === 'Species') || (occult && g.id.startsWith('sub:Wizard|')))) continue; const row = g.picked?.length === 1 && sheet.spells.find(s => norm(s.name) === norm(g.picked[0]) && (s.always || !s.lv)), label = `${row?.lv === 0 || /level=0\b/.test(g.choose || '') ? 'Cantrip' : 'Spell'} จาก ${g.label}`; if (row) m.gifts.push({ label, row, pick: g.options }); else m.manual.push(label); }
+  // Spell ที่ Feature หรือเผ่าให้ใช้ได้ตลอด แต่ Sheet ไม่ได้จดไว้ (unsure = ยังไม่รู้ว่าเผ่าแบบไหน)
+  const listed = new Set(sheet.spells.map(s => norm(s.name))); m.lacking = [...new Map((d?.grants || []).filter(g => g.fixed && g.kind !== 'expanded' && !g.toBook && !(unsure && g.owner === 'Species')).flatMap(g => g.fixed.map(n => [norm(n), { name: n, label: g.label, data: db.spellByName.get(norm(n)) }]))).entries()].filter(([k, x]) => x.data && !listed.has(k)).map(([, x]) => x);
   for (const [k, v] of Object.entries(MANUAL)) { const [cls, sub, lv] = k.split('|'); if (classes.some(c => c.cls === cls && c.level >= +lv && (!sub || sameSub(c.sub, sub)))) m.manual.push(v); }
   for (const [k, v] of Object.entries(MANUAL_NAMES)) if (sheet.lines.some(l => norm(l.text) === norm(k))) m.manual.push(v);
   for (const [re, v] of MANUAL_SPECIES) if (re.test(sheet.species)) m.manual.push(v);
@@ -102,7 +104,7 @@ export function restModel(db, sheet, d = null) {
 }
 
 /** สิ่งที่ผู้เล่นเลือก เริ่มจากค่าใน Sheet */
-export const startPick = m => ({ rest: 'long', on: new Set((m.spells?.rows || []).filter(r => r.on).map(r => norm(r.name))), cantrips: (m.cantrips?.rows || []).map(r => r.name), mastery: (m.mastery?.rows || []).map(r => r.name), forms: (m.forms?.rows || []).map(r => r.name), gifts: (m.gifts || []).map(g => g.row.name), choice: m.choices.map(c => (c.pool ? c.rows.map(r => r.text.replace(/^[^:]+:\s*/, '')) : c.now)) });
+export const startPick = m => ({ rest: 'long', on: new Set((m.spells?.rows || []).filter(r => r.on).map(r => norm(r.name))), cantrips: (m.cantrips?.rows || []).map(r => r.name), mastery: (m.mastery?.rows || []).map(r => r.name), forms: (m.forms?.rows || []).map(r => r.name), gifts: (m.gifts || []).map(g => g.row.name), fill: new Set(), choice: m.choices.map(c => (c.pool ? c.rows.map(r => r.text.replace(/^[^:]+:\s*/, '')) : c.now)) });
 
 const TH = { Infinity: 'ทั้งหมด' };
 /** → { changes: ช่องที่ต้องเขียน, diff: สรุปให้คนอ่าน, warn: เกินกฎ (ทำต่อได้), stop: ทำต่อไม่ได้ } */
@@ -150,6 +152,8 @@ export function restPlan(db, sheet, m, p) {
     for (const g of gone) { out.push(g); diff.push({ kind: 'Spell จาก Feature', del: g.name }); }
     for (const w of news) { const s = spell(w.name); if (!s) { warn.push(`ไม่พบ ${w.name} ในข้อมูล ต้องเพิ่มใน Sheet เอง`); continue; } diff.push({ kind: 'Spell จาก Feature', add: s.name }); if (sheet.spells.some(x => (x.always || !x.lv) && norm(x.name) === norm(s.name) && !gone.includes(x))) continue; const own = sheet.spells.find(x => x.lv && !x.always && norm(x.name) === norm(s.name)); if (own) { put(own.tab, own.cell, own.name, own.name, { fill: 'grey' }); put(own.tab, own.box, own.raw, 1, { fill: 'grey' }); continue; } add.push(Object.assign(Object.create(s), { always: true })); }
   }
+
+  for (const x of m.lacking || []) if (p.fill?.has(norm(x.name))) { diff.push({ kind: `Spell จาก ${x.label}`, add: x.name }); if (gets.has(norm(x.name)) || add.some(s => norm(s.name) === norm(x.name))) { stop.push(`${x.name} ถูกเพิ่มซ้ำ เอาออกจากที่ใดที่หนึ่งก่อน`); continue; } add.push(Object.assign(Object.create(x.data), { always: true })); }
 
   const di = m.choices.findIndex(c => c.id === 'daemonSide'), side = di >= 0 && daemonSpells(db, m.choices[di].c.sc, p.choice[di], m.choices[di].c.level), off = side ? side.off.filter(n => p.on.has(norm(n))) : []; if (off.length) warn.push(offSide(off, side));
 

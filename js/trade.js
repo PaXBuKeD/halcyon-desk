@@ -6,7 +6,19 @@ const VAL = { pp: 1000, gp: 100, ep: 50, sp: 10, cp: 1 };
 const ENTRY = new Map(BUY.map(([cat, name, cp, rows]) => [`${cat}|${name}`, { id: `${cat}|${name}`, cat, name, cp, rows: rows || [[name, 1, '', 0]], service: cat === 'Spellcasting Service' }]));
 const magic = new Set(MAGIC.split('|')), gem = new Set(GEM.split('|'));
 export const goods = () => [...ENTRY.values()];
-export const good = id => ENTRY.get(id);
+/** ของที่ร้านไม่มีในรายการ ผู้เล่นพิมพ์ชื่อและราคาเอง (Diamond 300 GP ฯลฯ) id เก็บทุกอย่างไว้ในตัว Worker จึงคิดเองได้เหมือนของในร้าน */
+export const CUSTOM = 'พิมพ์เอง', MAX_CP = 100000000;
+export function customGood(name, cp, w = 0) {
+  const n = plain(name, 60).replace(/^[\s=+@'\-−]+/, ''); w = Math.round((Number(w) || 0) * 100) / 100; if (!/[\p{L}\p{N}]/u.test(n) || !Number.isInteger(cp) || cp < 1 || cp > MAX_CP || w < 0 || w > 9999) return null;
+  return { id: `${CUSTOM}|${n}|${cp}|${w}`, cat: CUSTOM, name: n, cp, w, custom: true, rows: [[n, 1, cp >= 100 ? cp / 100 : cp % 10 ? `${cp} cp` : `${cp / 10} sp`, w]] };
+}
+/** ราคาของชื่อนี้ในร้านหรือในหนังสือ (0 = ร้านไม่มี) พิมพ์เองถูกกว่านี้ไม่ได้ ไม่งั้นซื้อ Plate Armor 1 GP แล้วขายคืนได้ */
+const LISTED = new Map(goods().filter(e => !e.service && e.rows.length === 1 && e.rows[0][1] === 1).map(e => [norm(e.name), e.cp]));
+export const listed = n => { const k = norm(n); return Math.max(LISTED.get(k) || 0, HALF[k] || 0, FULL[k] || 0); };
+const typed = id => { const m = /^พิมพ์เอง\|([^|]+)\|(\d{1,9})\|(\d+(?:\.\d+)?)$/.exec(String(id)), g = m && customGood(m[1], Number(m[2]), Number(m[3])); return g?.id === id && g.cp >= listed(g.name) ? g : undefined; };
+export const good = id => ENTRY.get(id) || typed(id);
+/** ชื่อที่ร้านค้าขายไม่ได้ตาม R04 (Magic Item ถาวร) */
+export const isMagic = n => magic.has(norm(n)) || /[+]\d/.test(n);
 export const MAX_QTY = 999, MAX_LINES = 60;
 
 /** 46514 → "465 GP 1 SP 4 CP" */
@@ -61,14 +73,16 @@ export function tradePlan(s, log, notes = {}) {
       const r = rows.find(x => cellOf(x.i) === l.id), p = r && sellInfo(r.i); if (!p?.cp || l.qty > r.n) return no('bad_item');
       r.n -= l.qty; out.lines.push({ act: 'sell', name: r.name, qty: l.qty, cp: Math.floor(p.cp * l.qty + 1e-6) });
     } else if (l.act === 'buy') {
-      const e = ENTRY.get(l.id); if (!e) return no('bad_item');
-      add.push(...e.rows.map(([name, q, cost, w]) => [name, q * l.qty, cost, w])); out.lines.push({ act: e.service ? 'hire' : 'buy', name: e.name, qty: l.qty, cp: -Math.ceil(e.cp * l.qty - 1e-6) });
+      const e = good(l.id); if (!e) return no('bad_item');
+      add.push(...e.rows.map(([name, q, cost, w]) => [name, q * l.qty, cost, w, e.custom])); out.lines.push({ act: e.service ? 'hire' : 'buy', name: e.name, qty: l.qty, ...(e.custom ? { custom: true } : {}), cp: -Math.ceil(e.cp * l.qty - 1e-6) });
     } else return no('bad_item');
   }
   const delta = out.lines.reduce((n, l) => n + l.cp, 0); out.after = out.before + delta;
   const money = pay(s.money, delta); if (!money) return no('no_money');
   for (const [k, c] of Object.entries(MONEY)) if (money[k] !== s.money[k]) out.changes.push({ cell: 'Inventory!' + c, from: s.coins[k], to: money[k] });
-  for (const [name, q, cost, w] of add) { const r = rows.find(x => norm(x.name) === norm(name) && x.ok); if (r) r.n += q; else rows.push({ name, n: q, cost, w, ok: true }); }
+  // ของที่พิมพ์เองและอัญมณีรวมแถวกันเฉพาะที่ราคาเท่ากัน Diamond 50 GP กับ 300 GP ใช้ร่าย Spell คนละบท
+  const key = n => norm(n) || String(n).toLowerCase().trim(), strict = (n, c) => c || gem.has(norm(n));
+  for (const [name, q, cost, w, own] of add) { const r = rows.find(x => key(x.name) === key(name) && x.ok && (!strict(name, own) || costCp(x.i ? x.i.cost : x.cost) === costCp(cost))); if (r) r.n += q; else rows.push({ name, n: q, cost, w, ok: true }); }
   const free = [...s.free];
   for (const r of rows) {
     if (r.i) {
@@ -87,7 +101,7 @@ export const plain = (t, n = 80) => String(t ?? '').replace(/[\u0000-\u001f\u200
 /** โพสต์ของ Tally ใน thread (รูปแบบเดียวกับร้านค้าของ Character Builder) */
 export function tradeText(who, p) {
   const has = a => p.lines.some(l => l.act === a), did = [has('buy') && has('sell') ? 'ซื้อขายของ' : has('buy') ? 'ซื้อของ' : has('sell') ? 'ขายของ' : '', has('hire') ? 'ใช้บริการร่าย Spell' : ''].filter(Boolean).join('และ');
-  const L = p.lines.map(l => `• ${{ buy: 'ซื้อ', sell: 'ขาย', hire: 'จ้าง' }[l.act]} ${plain(l.name)}${l.qty > 1 ? ` ×${l.qty}` : ''} · ${l.cp < 0 ? '−' : '+'}${coinText(Math.abs(l.cp))}`);
+  const L = p.lines.map(l => `• ${{ buy: 'ซื้อ', sell: 'ขาย', hire: 'จ้าง' }[l.act]} ${plain(l.name)}${l.qty > 1 ? ` ×${l.qty}` : ''} · ${l.cp < 0 ? '−' : '+'}${coinText(Math.abs(l.cp))}${l.custom ? ` (พิมพ์เอง${l.qty > 1 ? ` ชิ้นละ ${coinText(Math.abs(l.cp) / l.qty)}` : ''})` : ''}`);
   const top = `⚙️ **บันทึกการค้า · The Halcyon Society**\nคุณ **${plain(who) || 'สมาชิก'}** ได้ทำการ${did} ตามรายการนี้`, end = `ยอดเงินคงเหลือ: **${coinText(p.after)}**\n_Tally บันทึกลงทะเบียนสมาชิกเรียบร้อยแล้ว ขอให้โชคดีในภารกิจครั้งหน้า_`;
   let n = L.length; const make = () => [top, ...L.slice(0, n), ...(n < L.length ? [`… และอีก ${L.length - n} รายการ ดูได้ใน Sheet`] : []), end].join('\n');
   while (make().length > 1900) n--; return make();

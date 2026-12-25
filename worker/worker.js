@@ -173,11 +173,15 @@ async function rebuildQueue(env, user) {
   return { list: list.map(r => ({ ...r, uid: undefined, test: !rows.some(x => x.thread === r.thread) })) };
 }
 
-/** ใส่ลิงก์เว็บบนการ์ดของตัวละคร GSheet 2.1 ที่ยังไม่มี (การ์ดที่ผู้เล่นอัปเดตเองข้อความจะถูกเขียนใหม่ จึงตรวจซ้ำตามเวลาใน wrangler.toml) */
-async function linkCards(env, { thread, dry } = {}) {
-  const rows = (await registry(env, true)).filter(r => r.type === 'GSheet 2.1' && r.thread && r.sheet && (!thread || r.thread === thread)), list = [];
-  for (const r of rows.slice(0, 40)) { let res; try { res = await linkCard(env, r.thread, dry); } catch (e) { res = e.code || 'server'; } list.push({ name: r.name, thread: r.thread, res }); }
-  return { list };
+/**
+ * ใส่ลิงก์เว็บบนการ์ดของตัวละครทุกตัวในทะเบียน ไม่ว่า Sheet รุ่นไหน (การ์ดที่ผู้เล่นอัปเดตเองข้อความจะถูกเขียนใหม่ จึงตรวจซ้ำตามเวลาใน wrangler.toml)
+ * Cloudflare ให้เรียกออกนอกได้ 50 ครั้งต่อรอบ และการ์ดหนึ่งใช้ 1-2 ครั้ง จึงทำรอบละ 20 ใบ part = รอบที่เท่าไร
+ */
+const CARDS = 20;
+async function linkCards(env, { thread, dry, part = 0 } = {}) {
+  const seen = new Set(), rows = (await registry(env, true)).filter(r => r.thread && r.name && (!thread || r.thread === thread)).sort((a, b) => (b.type === 'GSheet 2.1') - (a.type === 'GSheet 2.1')).filter(r => !seen.has(r.thread) && seen.add(r.thread)), parts = Math.max(1, Math.ceil(rows.length / CARDS)), at = part % parts, list = [];
+  for (const r of rows.slice(at * CARDS, at * CARDS + CARDS)) { let res; try { res = await linkCard(env, r.thread, dry, r.type); } catch (e) { res = e.code || 'server'; } list.push({ name: r.name, thread: r.thread, res }); }
+  return { list, parts };
 }
 
 const TEMPLATE = '1BovEnx3LzxSikurexhgv2w6vnf82ww7dCgHxR1YVC6s';
@@ -250,7 +254,7 @@ async function route(req, env, u, user) {
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
     if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return b.kind === 'fill' ? fill(env, p[1], b) : save(env, p[1], b, ''); }
     if (p[0] === 'new') return newSheet(env, user, b);
-    if (p[0] === 'cards') return user.dm ? linkCards(env, { thread: b.thread, dry: b.dry !== false }) : bad('forbidden', 403);
+    if (p[0] === 'cards') return user.dm ? linkCards(env, { thread: b.thread, dry: b.dry !== false, part: Number.isInteger(b.part) && b.part > 0 ? b.part : 0 }) : bad('forbidden', 403);
     if (p[0] === 'post') return repost(env, b.token);
   }
   return bad('not_found', 404);
@@ -270,4 +274,4 @@ async function handle(req, env) {
     console.error(e && e.stack); return json({ error: 'server' }, 500);
   }
 }
-export default { fetch: handle, scheduled: (e, env, ctx) => ctx.waitUntil(env.CARD_LINKS === 'on' ? linkCards(env) : Promise.resolve()), _sign: sign, _forget: forget };
+export default { fetch: handle, scheduled: (e, env, ctx) => ctx.waitUntil(env.CARD_LINKS === 'on' ? linkCards(env, { part: Math.floor((e.scheduledTime || 0) / 6e5) }) : Promise.resolve()), _sign: sign, _forget: forget };

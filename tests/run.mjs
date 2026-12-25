@@ -5,7 +5,7 @@ import { parseSheet, sheetId, colNum } from '../js/sheet21.js';
 import { writeCells, syncFormulas } from '../worker/google.js';
 import { VERSION, LATEST } from '../worker/formulas.js';
 import { hash } from '../worker/fhash.js';
-import { tradePlan, tradeText, stamp, pay, coinText, sellInfo, goods, total } from '../js/trade.js';
+import { tradePlan, tradeText, stamp, pay, coinText, sellInfo, goods, total, customGood, isMagic, listed } from '../js/trade.js';
 import { TABS, CELLS, GREY_DEMO, grid } from '../js/sample.js';
 let n = 0; const t = async (name, f) => { await f(); n++; console.log('✓', name); };
 const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
@@ -99,6 +99,15 @@ await t('ขาย: ครึ่งราคา ขายหมดล้าง�
   const p = tradePlan(s, [{ act: 'sell', id: 'J3', qty: 1 }, { act: 'sell', id: 'J9', qty: 2 }]), c = after(s, p); assert.deepEqual([c.I3, c.J3, c.R3, c.U3], ['', '', '', 0]); assert.equal(c.I9, 4); assert.deepEqual(p.gone, ['Chain Mail']); assert.equal(p.after - p.before, 3750 + 50);
   assert.equal(tradePlan(s, [{ act: 'sell', id: 'J3', qty: 2 }]).stop, 'bad_item'); assert.equal(tradePlan(s, [{ act: 'sell', id: 'J22', qty: 1 }]).stop, 'bad_item');
 });
+await t('พิมพ์ของเอง: ชื่อไทยและ Diamond คนละราคาอยู่คนละแถว ราคาเดียวกันรวมแถว บอกในโพสต์ และกันค่าที่แก้มาเอง', () => {
+  const g = (...a) => customGood(...a), buy = (...l) => l.map(([x, qty]) => ({ act: 'buy', id: x.id, qty })), s = maren({ D12: 5000, J20: 'Diamond', I20: 1, R20: 50 }), p = tradePlan(s, buy([g('Diamond', 30000), 2], [g('Diamond', 5000), 1], [g('ยาแก้ไอ', 25, 0.5), 3], [g('=ลูกแก้ว|<b>', 1250), 1])), c = { J20: 'Diamond', R20: 50, ...after(s, p) };
+  assert.equal(p.stop, ''); assert.equal(p.before - p.after, 60000 + 5000 + 75 + 1250); assert.equal(c.I20, 2); const rows = n => Object.keys(c).filter(k => k[0] === 'J' && c[k] === n).map(k => +k.slice(1)); assert.equal(rows('Diamond').length, 2);
+  const d = rows('Diamond').find(r => r !== 20); assert.deepEqual([c['I' + d], c['R' + d]], [2, 300]); const y = rows('ยาแก้ไอ')[0]; assert.deepEqual([c['I' + y], c['R' + y], c['U' + y]], [3, '25 cp', 0.5]); assert.equal(rows('ลูกแก้วb').length, 1); assert.equal(c['R' + rows('ลูกแก้วb')[0]], 12.5);
+  const x = tradeText('A', p); assert.match(x, /ซื้อ Diamond ×2 · −600 GP \(พิมพ์เอง ชิ้นละ 300 GP\)/); const now = parseSheet({ ...TABS(), Inventory: grid(c) }); assert.equal(total(now), p.after); assert.equal(sellInfo(now.items.find(i => i.row === d)).cp, 30000);
+  for (const id of ['พิมพ์เอง|Diamond|0|0', 'พิมพ์เอง|Diamond|-5|0', 'พิมพ์เอง|=IMPORTRANGE|100|0', 'พิมพ์เอง|A|1.5|0', 'พิมพ์เอง|**A**|100|0', 'พิมพ์เอง||100|0', 'พิมพ์เอง|A|100|99999', 'พิมพ์เอง|' + 'A'.repeat(61) + '|100|0']) assert.equal(tradePlan(s, [{ act: 'buy', id, qty: 1 }]).stop, 'bad_item', id);
+  assert.equal(tradePlan(s, buy([g('Plate Armor', 100), 1])).stop, 'bad_item'); assert.equal(tradePlan(s, buy([g('Potion of Healing', 100), 1])).stop, 'bad_item'); assert.equal(tradePlan(s, buy([g('Dagger', 200), 1])).stop, ''); assert.equal(listed('Diamond'), 0);
+  assert.equal(g('', 100), null); assert.equal(g('A', 0), null); assert.equal(g('A', 1.5), null); assert.equal(isMagic('Bag of Holding'), true); assert.equal(isMagic('Diamond'), false);
+});
 await t('หยุด: เงินไม่พอ แถวเต็ม ช่องเงินไม่ใช่ตัวเลข ของนอกรายการ จำนวนติดลบ', () => {
   const buy = (id, qty = 1) => [{ act: 'buy', id, qty }], full = Object.fromEntries(['J', 'AA'].flatMap(c => Array.from({ length: 74 }, (_, i) => [c + (3 + i), 'x' + c + i])));
   assert.equal(tradePlan(maren(), buy('เกราะ|Plate Armor')).stop, 'no_money'); assert.equal(tradePlan(maren(full), buy('อาวุธ|Dagger')).stop, 'bag_full'); assert.equal(tradePlan(maren({ D12: 'เยอะ' }), buy('อาวุธ|Dagger')).stop, 'bad_money'); assert.equal(tradePlan(maren(), buy('Spell Scroll|Spell Scroll (Wish)')).stop, 'bad_item'); for (const q of [-5, 0, 1.5, 1e6]) assert.equal(tradePlan(maren(), buy('อาวุธ|Dagger', q)).stop, 'bad_item');
@@ -154,11 +163,11 @@ await t('อัปเดตสูตรไม่สำเร็จ หรือ�
   mk(ID('g'), 'Formula TEST', true); const f = files[ID('g')], m = f.cells['v2.1']; quota = (u, i) => /createDeveloper/.test(i.body || ''); const r = await req('/sheets/' + ID('g') + '/save', { as: 'u9', dm: true, method: 'POST', body: { kind: 'rest', changes: [{ cell: 'v2.1!D102', from: m.D102, to: 'Bane' }] } }); quota = null; assert.equal(r.s, 200); assert.equal(m.D102, 'Bane'); assert.equal(f.meta, undefined);
   assert.equal(await syncFormulas(env, ID('d')), null); assert.equal(files[ID('d')].meta, undefined);
 });
-await t('ลิงก์บนการ์ด: ใส่เฉพาะ GSheet 2.1 ของเดิมอยู่ครบ รันซ้ำไม่แก้ซ้ำ การ์ดที่ไม่ใช่ของ webhook ข้าม และเฉพาะ DM สั่งได้', async () => {
+await t('ลิงก์บนการ์ด: ใส่ทุกตัวละครไม่ว่า Sheet รุ่นไหน ของเดิมอยู่ครบ รันซ้ำไม่แก้ซ้ำ การ์ดที่ไม่ใช่ของ webhook ข้าม และเฉพาะ DM สั่งได้', async () => {
   env.BUG_CHANNEL = '99'; env.DISCORD_WEBHOOK = 'https://discord.com/api/webhooks/1/abc'; cards[T(1)] = { content: '# Maren\n📜 [Sheet](<https://x.test>)', embeds: [1], attachments: [1] }; cards[T(4)] = { content: 'เก่า' };
   const go = (b, o = {}) => req('/cards', { as: 'u9', dm: true, method: 'POST', body: b, ...o }); assert.equal((await go({}, { dm: false })).error, 'forbidden');
-  let r = await go({}); assert.equal(cards[T(1)].edits, undefined); assert.match(r.list[0].res.to, /📜[^]*#\/c\/158/); r = await go({ dry: false }); assert.equal(r.list.find(x => x.thread === T(1)).res, 'added'); assert.equal(r.list.find(x => x.thread === T(2)).res, 'card_not_ours'); assert(cards[T(1)].content.startsWith('# Maren\n📜')); assert.equal(cards[T(4)].content, 'เก่า');
-  await go({ dry: false }); assert.equal(cards[T(1)].edits, 1); cards[T(1)].content = '# Maren ใหม่'; env.CARD_LINKS = 'on'; let w; worker.scheduled({}, env, { waitUntil: p => { w = p; } }); await w; assert.match(cards[T(1)].content, /^# Maren ใหม่\n🛠️ .*Beta/);
+  let r = await go({}); assert.equal(cards[T(1)].edits, undefined); assert.match(r.list[0].res.to, /📜[^]*#\/c\/158/); r = await go({ dry: false }); assert.equal(r.list.find(x => x.thread === T(1)).res, 'added'); assert.equal(r.list.find(x => x.thread === T(2)).res, 'card_not_ours'); assert(cards[T(1)].content.startsWith('# Maren\n📜')); assert.match(cards[T(4)].content, /^เก่า\n🛠️ .*#\/c\/158\d+>\) ให้ Tally อัปเดต Sheet เป็น GSheet 2\.1/); assert(r.list.some(x => x.name === 'Bey')); assert.equal(r.parts, 1);
+  await go({ dry: false }); assert.equal(cards[T(4)].edits, 1); assert.equal(cards[T(1)].edits, 1); cards[T(1)].content = '# Maren ใหม่'; env.CARD_LINKS = 'on'; let w; worker.scheduled({}, env, { waitUntil: p => { w = p; } }); await w; assert.match(cards[T(1)].content, /^# Maren ใหม่\n🛠️ .*Beta/);
 });
 await t('Character Builder: กรอก Sheet ว่างที่แชร์ให้ ข้ามช่องสูตร กรอกซ้ำได้เฉพาะคนเดิม และไม่แตะ Sheet ที่มีเจ้าของหรือมีข้อมูล', async () => {
   const blank = { 'v2.1': { AR59: CELLS['v2.1'].AR59, C102: 0, U16: '=SUM(1)' }, Additional: {}, Inventory: { D12: 0 } }; mk(ID('n'), 'copy', true, blank); mk(ID('o'), 'no share', false, blank); files[ID('n')].grey = new Set(); const f = files[ID('n')], m = f.cells['v2.1'];
