@@ -5,7 +5,7 @@ import { choicesAt, choiceOptions, lineOf, optionSpells, daemonSpells, featChoic
 import { featureGroups, layoutFeatures } from './rules/sheetv4.js';
 import { build21Payload } from './rules/sheet21.js';
 import { featureNotes, classString } from './rules/sheet.js';
-import { LEVEL5_ITEMS, magicItemOf, weaponNote, BY_HAND_NOTE } from './rules/magicitems.js';
+import { LEVEL5_ITEMS, magicItemOf } from './rules/magicitems.js';
 import { itemNote } from './rules/shop.js';
 import { inventoryRows } from './rules/inventory.js';
 import { spellNote } from './rules/spellnote.js';
@@ -274,9 +274,9 @@ export function levelPlan(db, s, st0, d0, st) {
   for (const g of d.grantedItems) bag(g.name);
   const mi = d.level === 5 && st.magicItem?.name ? magicItemOf(st) : null;
   if (mi && (!mi.weapon || st.magicItem.weapon)) {
-    const note = `Magic Item (Level 5)\n\n${itemNote(db, mi.data || mi.name) || (mi.weapon ? weaponNote(mi) : mi.replaces === 'Shield' ? '+1 bonus to AC on top of the normal Shield bonus (+3 total).' : '')}`; bag(mi.display, note);
+    const note = `Magic Item (Level 5)\n\n${itemNote(db, mi.data || mi.name) || (mi.weapon ? '+1 bonus to attack and damage rolls made with this magic weapon.' : mi.replaces === 'Shield' ? '+1 bonus to AC on top of the normal Shield bonus (+3 total).' : '')}`; bag(mi.display, note);
     if (mi.gear) { const rows = Array.from({ length: 12 }, (_, i) => 'AC' + (45 + i)), at = (mi.replaces && rows.find(c => norm(C[c]) === norm(mi.replaces))) || blanks(rows)[0]; if (at) main(at, mi.gear, { note }); else warn.push(`ช่องที่สวมเต็ม ต้องใส่ ${mi.gear} เอง`); }
-    if (mi.attack) { const at = blanks([32, 33, 34, 35, 36].map(r => 'R' + r))[0]; if (at) main(at, mi.attack, { note }); else warn.push(`ช่อง Attack เต็ม ต้องใส่ ${mi.attack} เอง`); if (mi.byHand) warn.push(`${mi.display}: ${BY_HAND_NOTE}`); }
+    if (mi.attack) { const at = blanks([32, 33, 34, 35, 36].map(r => 'R' + r))[0]; if (at) main(at, mi.attack, { note }); else warn.push(`ช่อง Attack เต็ม ต้องใส่ ${mi.attack} เอง`); }
   }
 
   const hp = s.hp == null ? null : s.hp + d.hp.total - d0.hp.total;

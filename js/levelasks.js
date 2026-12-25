@@ -4,7 +4,7 @@ import * as R from './rules/rules.js';
 import { choicesAt, optionSpells, choiceOptions, featChoiceDefs, featExpertiseCount } from './rules/featurechoices.js';
 import { renderEntries } from './rules/render.js';
 import { formProblem } from './rules/wildshape.js';
-import { LEVEL5_ITEMS, PLUS1_CHOICES } from './rules/magicitems.js';
+import { LEVEL5_ITEMS, PLUS1_WEAPONS } from './rules/magicitems.js';
 import { r08, spellItem, spellHtml, weaponItem, weaponHtml, beastItem, beastHtml, ownText } from './items.js';
 import { companionOf, statHtml } from './statblock.js';
 import { choiceEntries } from './rest.js';
@@ -142,7 +142,7 @@ export function asksOf(db, s, st0, d0, st) {
   if (d.wildShape && cls === 'Druid' && (d.wildShape.count > (d0.wildShape?.count || 0) || d.wildShape.maxCR > (d0.wildShape?.maxCR || 0))) push({ key: 'wild', title: 'ร่าง Wild Shape', hint: `CR ไม่เกิน ${d.wildShape.maxCR === 0.25 ? '1/4' : d.wildShape.maxCR === 0.5 ? '1/2' : d.wildShape.maxCR}`, count: d.wildShape.count, items: db.beasts.filter(b => !formProblem(b, d.wildShape)).map(b => ({ ...beastItem(db, b), id: b.name })), detail: i => beastHtml(i.data), picked: d.wildShape.chosen, set: v => { st.wildShape = v; } });
   if (d.level === 5) {
     const m = st.magicItem = st.magicItem || {}; push({ key: 'mi', title: 'Magic Item ของ Level 5', hint: 'ตามกฎ R01 Character ที่เริ่มจาก Level 1 ได้ 1 ชิ้น', soft: true, items: LEVEL5_ITEMS.map(i => plain(i.name, { sub: i.suits, data: i })), detail: i => `<h3>${esc(i.label)}</h3><p class="mut">เหมาะกับ ${esc(i.data.suits)}</p><div class="ent">${ownText(db, i.data.data || i.data.name) || '<p>+1 ให้ Attack roll และ Damage roll (อาวุธ) หรือ AC (โล่)</p>'}</div>`, picked: m.name ? [m.name] : [], set: ([v]) => { st.magicItem = { name: v }; } });
-    if (m.name === 'Weapon, +1') push({ key: 'miw', title: 'อาวุธที่เป็น +1', items: PLUS1_CHOICES.map(n => { const w = R.masteryWeapons(db).find(x => x.name === n); return w ? { ...weaponItem(db, w), id: n } : plain(n); }), detail: i => (i.data ? weaponHtml(db, i.data) : `<h3>${esc(i.label)}</h3>${none}`), picked: m.weapon ? [m.weapon] : [], set: ([v]) => { m.weapon = v; } });
+    if (m.name === 'Weapon, +1') push({ key: 'miw', title: 'อาวุธที่เป็น +1', items: PLUS1_WEAPONS.map(n => { const w = R.masteryWeapons(db).find(x => x.name === n); return w ? { ...weaponItem(db, w), id: n } : plain(n); }), detail: i => (i.data ? weaponHtml(db, i.data) : `<h3>${esc(i.label)}</h3>${none}`), picked: m.weapon ? [m.weapon] : [], set: ([v]) => { m.weapon = v; } });
   }
   return { asks: out, d };
 }
