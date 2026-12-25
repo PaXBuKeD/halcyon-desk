@@ -103,7 +103,9 @@ export function stateOf(db, s) {
   }
   // Spell ที่ Feat, Species หรือ Subclass ให้เลือก: หาจากช่องพื้นเทา
   d = R.derive(db, st); const fixed = new Set(d.grants.flatMap(g => (g.fixed || []).map(norm))), grey = always.filter(n => !fixed.has(norm(n)));
-  for (const g of d.grants) if (!g.fixed && !g.toBook && g.options?.length) { const list = []; for (let i = 0; i < grey.length && list.length < g.count;) { const o = g.options.find(x => norm(x.name) === norm(grey[i])); if (o) { list.push(o.name); grey.splice(i, 1); } else i++; } if (list.length) st.grants[g.id] = list; }
+  // แหล่งที่ให้ Cantrip ด้วยแต่ใน Sheet ไม่มี Cantrip ของมันเลย (เช่น Magic Initiate ที่ยังไม่ได้ลง Spell) ให้เลือกทีหลัง ไม่อย่างนั้นจะแย่ง Spell ของแหล่งอื่น
+  const src = g => g.id.split('|').slice(0, 2).join('|'), has0 = new Set(s.spells.filter(x => x.lv === 0 && !fixed.has(norm(x.name))).map(x => norm(x.name))), empty = new Set(d.grants.filter(g => !g.fixed && /level=0\b/.test(g.choose || '') && !(g.options || []).some(x => has0.has(norm(x.name)))).map(src));
+  for (const g of [...d.grants].sort((a, b) => empty.has(src(a)) - empty.has(src(b)))) if (!g.fixed && !g.toBook && g.options?.length) { const list = []; for (let i = 0; i < grey.length && list.length < g.count;) { const o = g.options.find(x => norm(x.name) === norm(grey[i])); if (o) { list.push(o.name); grey.splice(i, 1); } else i++; } if (list.length) st.grants[g.id] = list; }
 
   const mast = s.masteryCells.filter(x => /^Weapon Mastery:/i.test(x.text)).map(x => bare(x.text).replace(/\s*\([^)]*\)\s*$/, '')), first = Object.keys(d.mastery.perRow)[0];
   if (mast.length && first !== undefined) st.levels[first].mastery = mast;
