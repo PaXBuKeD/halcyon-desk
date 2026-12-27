@@ -11,6 +11,7 @@ BUILDER_URL = "https://paxbuked.github.io/Halcyon-Chronicle-Character-Builder/" 
 ATLAS_URL = "https://paxbuked.github.io/Halcyon-Chronicle-Atlas/" # ล็อกอินจาก Halcyon Atlas แล้วกลับไปที่นี่
 DM_URL = "https://paxbuked.github.io/halcyon-dmtools/" # ล็อกอินจากเว็บ DM แล้วกลับไปที่นี่
 ATLAS_DB = "42a924cae7f881b39468ea74cc46510e" # เมืองและสถานที่ใน Notion ต้องเชื่อมกับ integration เดียวกับทะเบียน
+CALENDAR_SHEET = "1BPrJphHEnX0n1ouGosa5Q1yJ3VEuNN4eEGzZClZx9SE" # ปฏิทินวันว่าง DM ต้องแชร์ให้บัญชีบอทเป็น Editor
 GUILD_ID = "1544425759861375116"
 DISCORD_CLIENT_ID = "1580537067199537214"
 DM_ROLE_ID = "1571772077281906708"

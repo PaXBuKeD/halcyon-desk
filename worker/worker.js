@@ -12,6 +12,7 @@ import { post, hasHook, hookInfo, linkCard } from './discord.js';
 import * as RB from './rebuild.js';
 import * as UP from './upgrade.js';
 import * as AT from './atlas.js';
+import * as CAL from './calendar.js';
 import { rebuildText } from '../js/rebuildtext.js';
 import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
 import { levelText } from '../js/leveltext.js';
@@ -219,6 +220,7 @@ async function setup(env) {
     drive: await one(async () => (await fileInfo(env, TEMPLATE)).name),
     atlas: await one(async () => `${(await AT.places(env, true)).length} แห่ง`),
     atlasNotes: await one(async () => { await AT.dmInfo(env, { uid: '' }, 's:check'); return 'ใช้ได้'; }),
+    calendar: await one(() => CAL.check(env)),
   };
 }
 /** ทดสอบเขียนกับไฟล์สำเนา: DT +1 อ่านกลับ แล้วคืนค่าเดิม */
@@ -240,7 +242,9 @@ async function route(req, env, u, user) {
   const p = u.pathname.split('/').filter(Boolean);
   if (p[0] === 'me') return { user: user ? { name: user.name, avatar: user.avatar, dm: !!user.dm } : null, bot: user ? keyOf(env).client_email : '' };
   if (req.method === 'GET' && p[0] === 'atlas' && !p[1]) return { list: await AT.places(env) }; // แผนที่เปิดดูได้โดยไม่ล็อกอิน
+  if (req.method === 'GET' && p[0] === 'calendar' && !p[1]) return CAL.calendar(env, u.searchParams.get('week') || '', !!user?.dm); // ผู้เล่นดูปฏิทินได้โดยไม่ล็อกอิน
   if (!user) bad('login', 401);
+  if (p[0] === 'calendar' && !user.dm) bad('forbidden', 403);
   if (p[0] === 'atlas' && !user.dm) bad('forbidden', 403);
   if (req.method === 'GET' && p[0] === 'atlas' && p[1] === 'dm') return AT.dmInfo(env, user, u.searchParams.get('key') || '');
   if (req.method === 'GET' && p[0] === 'chars' && !p[1]) { const rows = await registry(env); return { list: rows.filter(r => r.thread).map(r => pub(r, user, rows)) }; }
@@ -256,6 +260,7 @@ async function route(req, env, u, user) {
     const t = await req.text(); let b = {}; if (t.length > 1e6) bad('too_big', 413);
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
     if (p[0] === 'atlas') return p[1] === 'save' ? AT.savePlace(env, user, b) : p[1] === 'drop' ? AT.dropPlace(env, user, b) : bad('not_found', 404);
+    if (p[0] === 'calendar' && !p[1]) return CAL.change(env, b);
     if (up) return upgrade(env, user, p[0], p[1], b);
     if (one) return rebuildAct(env, user, p[0], p[1], b);
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
