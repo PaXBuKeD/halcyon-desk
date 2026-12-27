@@ -11,7 +11,8 @@ const mem = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch
 const words = (a, b) => { const l = String(a || '').split(', ').filter(Boolean), r = String(b || '').split(', ').filter(Boolean); return [l.map(x => (r.includes(x) ? esc(x) : `<del>${esc(x)}</del>`)).join(', ') || '–', r.map(x => (l.includes(x) ? esc(x) : `<ins>${esc(x)}</ins>`)).join(', ') || '–']; };
 export const compare = rows => `<div class="scroll"><table class="cmp"><thead><tr><th></th><th>เดิม</th><th>ใหม่</th></tr></thead><tbody>${rows.map(r => { const [a, b] = words(r[1], r[2]); return `<tr><th scope="row">${esc(r[0])}</th><td>${a}</td><td>${b}</td></tr>`; }).join('') || '<tr><td colspan="3">ไม่มีอะไรเปลี่ยน</td></tr>'}</tbody></table></div>`;
 
-export async function rebuildView(box, r, path, db, id, me) {
+/** desk = ลิงก์หน้าตรวจในเว็บ DM: ใส่เมื่อเปิดจาก Halcyon Desk (DM เห็นลิงก์แทนปุ่มตรวจ) ไม่ใส่ = เว็บ DM ใช้ปุ่มตรวจในหน้านี้ */
+export async function rebuildView(box, r, path, db, id, me, desk = '') {
   const s = r.sheet, api = path + '/rebuild', KEY = 'halcyon-rebuild-' + id, KEEP = KEY + '-keep', dlg = document.querySelector('#dlg');
   let info = await call('GET', api), busy = false, err = '', last = null, saved = mem.get(KEEP) || {};
   const build = () => { location.href = `${LINKS.builder}?rebuild=${encodeURIComponent(id)}`; };
@@ -43,7 +44,7 @@ export async function rebuildView(box, r, path, db, id, me) {
     const q = info.req; if (!info.data) return `<section class="link"><h2>รอ DM ตรวจ Rebuild</h2>${sent(q)}</section>`;
     const p = rebuildPlan(db, s, info.data.st, info.data.keep); wait.plan = p;
     return `<section class="link"><h2>รอ DM ตรวจ</h2>${sent(q)}<p>ระหว่างรอใช้ stat เดิม</p>${errBox()}<p><button data-r="cancel"${busy ? ' disabled' : ''}>ยกเลิกคำขอ</button></p></section><section class="rb"><h2>ก่อนและหลัง Rebuild</h2>${compare(p.rows)}<p>HP สูงสุดตามกฎ ${s.hp ?? '–'} → ${p.hp}</p>${p.gone.length ? `<h3>ของที่คืน</h3><p>${p.gone.map(esc).join(', ')}</p>` : ''}${kept(info.data.keep)}</section>${p.stop.length ? `<section class="link warn"><ul>${p.stop.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}${problems(p)}
-    ${me?.dm ? `<section class="link"><h2>ผลการตรวจ (DM)</h2><label>ข้อความถึงผู้เล่น (ต้องเขียนถ้าส่งกลับ)<textarea id="msg" rows="3" maxlength="1500">${esc(wait.msg || '')}</textarea></label><p class="two"><button class="main" data-r="approve"${busy || p.stop.length || !r.editor ? ' disabled' : ''}>${busy ? 'กำลังทำ…' : 'ผ่าน แล้วเขียนลง Sheet'}</button><button data-r="return"${busy ? ' disabled' : ''}>ส่งกลับให้แก้</button></p>${q.waive ? '<p class="wrn">กดผ่าน = ยกเว้นกฎเดือนละ 1 ครั้งให้ครั้งนี้</p>' : ''}</section>` : ''}`;
+    ${me?.dm && desk ? `<p><a class="btnlink main" href="${esc(desk)}">ตรวจคำขอนี้ในเว็บ DM</a></p>` : me?.dm ? `<section class="link"><h2>ผลการตรวจ (DM)</h2><label>ข้อความถึงผู้เล่น (ต้องเขียนถ้าส่งกลับ)<textarea id="msg" rows="3" maxlength="1500">${esc(wait.msg || '')}</textarea></label><p class="two"><button class="main" data-r="approve"${busy || p.stop.length || !r.editor ? ' disabled' : ''}>${busy ? 'กำลังทำ…' : 'ผ่าน แล้วเขียนลง Sheet'}</button><button data-r="return"${busy ? ' disabled' : ''}>ส่งกลับให้แก้</button></p>${q.waive ? '<p class="wrn">กดผ่าน = ยกเว้นกฎเดือนละ 1 ครั้งให้ครั้งนี้</p>' : ''}</section>` : ''}`;
   }
   const kept = k => { const a = ['lines', 'feats', 'langs', 'tools', 'spells'].filter(n => k?.[n]?.length).map(n => `<li>${KIND[n][0].replace(/ที่ไม่มีในตัวใหม่|เดิม/g, '').trim()}: ${k[n].map(x => esc(n === 'tools' ? x.split('|')[1] : x)).join(', ')}</li>`); return a.length ? `<h3>เก็บไว้จากการเล่น</h3><ul>${a.join('')}</ul>` : ''; };
   function draw() {

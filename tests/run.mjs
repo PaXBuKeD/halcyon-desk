@@ -178,7 +178,7 @@ await t('Character Builder: กรอก Sheet ว่างที่แชร์
   r = await go(ID('n'), ch('Ada B'), { again: true }); assert.equal(r.s, 200); assert.deepEqual([m.C6, m.D102, m.C102, m.X99], ['Ada B', '', 0, 'ผู้เล่นพิมพ์เอง']); assert(!f.grey.has('v2.1!D102')); assert.deepEqual(Object.keys(JSON.parse(f.meta.metadataValue).cells), ['v2.1!C6', 'v2.1!T5']);
 });
 await t('ล็อกอินจาก Character Builder แล้วกลับไปหน้าเดิม ปลายทางอื่นไม่ได้', async () => {
-  env.BUILDER_URL = 'https://site.test/builder/'; for (const [to, want] of [['builder', 'https://site.test/builder/#'], ['https://evil.test', env.SITE_URL + '#']]) { const a = await worker.fetch(new Request('https://w.test/auth/login?n=q&to=' + encodeURIComponent(to)), env), st = new URL(a.headers.get('Location')).searchParams.get('state'), r = await worker.fetch(new Request('https://w.test/auth/callback?code=1&state=' + encodeURIComponent(st), { headers: { Cookie: a.headers.get('Set-Cookie').split(';')[0] } }), env); assert(r.headers.get('Location').startsWith(want)); }
+  env.BUILDER_URL = 'https://site.test/builder/'; env.DM_URL = 'https://site.test/dm/'; for (const [to, want] of [['builder', 'https://site.test/builder/#'], ['dm', 'https://site.test/dm/#'], ['https://evil.test', env.SITE_URL + '#']]) { const a = await worker.fetch(new Request('https://w.test/auth/login?n=q&to=' + encodeURIComponent(to)), env), st = new URL(a.headers.get('Location')).searchParams.get('state'), r = await worker.fetch(new Request('https://w.test/auth/callback?code=1&state=' + encodeURIComponent(st), { headers: { Cookie: a.headers.get('Set-Cookie').split(';')[0] } }), env); assert(r.headers.get('Location').startsWith(want)); }
 });
 await t('Rebuild: ส่งคำขอ ส่งกลับ ผ่าน เขียน Sheet ตอนผ่านเท่านั้น เดือนละครั้ง และสิทธิ์ถูกคน', async () => {
   env.REBUILD_DB = 'remakes'; env.LIVE = 'on'; const f = files[ID('a')], m = f.cells['v2.1'], cls0 = m.T5, info0 = await req(`/chars/${T(1)}`, { as: 'u1' }), s = info0.sheet, L = s.level, st = { levels: Array.from({ length: L }, () => ({ cls: 'Fighter' })), name: '😀'.repeat(3000) }, url = `/chars/${T(1)}/rebuild`, go = (body, o = {}) => req(url, { as: 'u1', method: 'POST', body, ...o });
@@ -195,5 +195,10 @@ await t('Rebuild: ส่งคำขอ ส่งกลับ ผ่าน เ�
 await t('รายชื่อตัวละครให้เว็บ Bastion: เฉพาะของเจ้าของที่ยังเล่นอยู่', async () => {
   const { charsOf } = await import('../worker/registry.js'), r = (x = {}) => ({ name: 'A', uid: '1', thread: '9', status: 'Active', cls: 'Sorcerer 4 Cleric 3', ...x });
   assert.deepEqual(charsOf([r(), r({ uid: '2' }), r({ uid: '' }), r({ status: 'Retired' }), r({ thread: '' }), r({ name: 'B', cls: 'Rogue', thread: '8' })], '1'), [{ id: '9', name: 'A', cls: 'Sorcerer 4 Cleric 3', level: 7 }, { id: '8', name: 'B', cls: 'Rogue', level: 0 }]); assert.deepEqual(charsOf([r({ uid: '' })], ''), []);
+});
+await t('เว็บ DM (halcyon-dmtools) โหลดโมดูลจากที่นี่: ชื่อที่ใช้ยังอยู่ครบ', async () => {
+  const { readFileSync } = await import('node:fs'), src = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  for (const [f, names] of [['api', ['call', 'MSG']], ['sheet21', ['sheetId']], ['restview', ['rules']], ['rebuildview', ['queueView', 'rebuildView']]]) for (const k of names) assert.match(src(`js/${f}.js`), new RegExp(`export (async )?(function|const) ${k}\\b`), `${f}.${k}`);
+  assert.match(src('js/restview.js'), /new URL\('\.\/rules\/campaign\.json\?v=\d+', import\.meta\.url\)/); assert(JSON.parse(/<script type="importmap">([^]*?)<\/script>/.exec(src('index.html'))[1]).imports['./js/rebuildview.js']);
 });
 console.log(`ผ่านครบ ${n} ข้อ`);
