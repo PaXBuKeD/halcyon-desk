@@ -198,7 +198,7 @@ await t('รายชื่อตัวละครให้เว็บ Bastion
 });
 await t('เว็บ DM (halcyon-dmtools) โหลดโมดูลจากที่นี่: ชื่อที่ใช้ยังอยู่ครบ', async () => {
   const { readFileSync } = await import('node:fs'), src = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-  for (const [f, names] of [['api', ['call', 'MSG']], ['sheet21', ['sheetId']], ['restview', ['rules']], ['rebuildview', ['queueView', 'rebuildView']], ['cardview', ['cardLook']]]) for (const k of names) assert.match(src(`js/${f}.js`), new RegExp(`export (async )?(function|const) ${k}\\b`), `${f}.${k}`);
+  for (const [f, names] of [['api', ['call', 'MSG']], ['sheet21', ['sheetId']], ['restview', ['rules']], ['rebuildview', ['queueView', 'rebuildView']], ['cardview', ['cardLook']], ['trade', ['plain']], ['rebuildtext', ['rebuildText']], ['postbox', ['postBox']]]) for (const k of names) assert.match(src(`js/${f}.js`), new RegExp(`export (async )?(function|const) ${k}\\b`), `${f}.${k}`);
   assert.match(src('js/restview.js'), /new URL\('\.\/rules\/campaign\.json\?v=\d+', import\.meta\.url\)/); assert(JSON.parse(/<script type="importmap">([^]*?)<\/script>/.exec(src('index.html'))[1]).imports['./js/rebuildview.js']);
 });
 console.log(`ผ่านครบ ${n} ข้อ`);

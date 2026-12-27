@@ -17,10 +17,11 @@ export async function data(env, id) {
   const j = await n(env, 'GET', `blocks/${id}/children?page_size=50`), b = j.results.find(x => x.type === 'code'); if (!b) bad('rebuild_db', 503);
   try { return JSON.parse(b.code.rich_text.map(t => t.plain_text).join('')); } catch { return bad('rebuild_db', 503); }
 }
+/** r.dm = DM ตรวจนอกเว็บมาแล้ว (แบบ manual) บันทึกเป็น "ผ่าน" เลย */
 export async function create(env, r, body) {
   // ตัวอักษรนอก BMP เขียนแบบ \u กันถูกตัดครึ่งตัวตอนแบ่งก้อน
   const s = JSON.stringify(body).replace(/[\ud800-\udfff]/g, c => '\\u' + c.charCodeAt(0).toString(16)); if (s.length > 180000) bad('too_big', 413);
-  const p = await n(env, 'POST', 'pages', { parent: { database_id: env.REBUILD_DB }, properties: { ตัวละคร: { title: [{ text: { content: r.name.slice(0, 200) } }] }, สถานะ: { select: { name: 'รอตรวจ' } }, Thread: rich(r.thread), 'Discord ID': rich(r.uid), ผู้เล่น: rich(r.player), เดิม: rich(r.from), ใหม่: rich(r.to), เหตุผลของผู้เล่น: rich(r.why), ขอยกเว้นเดือนละครั้ง: { checkbox: !!r.waive } },
+  const p = await n(env, 'POST', 'pages', { parent: { database_id: env.REBUILD_DB }, properties: { ตัวละคร: { title: [{ text: { content: r.name.slice(0, 200) } }] }, สถานะ: { select: { name: r.dm ? 'ผ่าน' : 'รอตรวจ' } }, Thread: rich(r.thread), 'Discord ID': rich(r.uid), ผู้เล่น: rich(r.player), เดิม: rich(r.from), ใหม่: rich(r.to), เหตุผลของผู้เล่น: rich(r.why), ขอยกเว้นเดือนละครั้ง: { checkbox: !!r.waive }, ...(r.dm ? { DM: rich(r.dm), 'ข้อความจาก DM': rich(r.msg), ตัดสินเมื่อ: { date: { start: new Date().toISOString() } } } : {}) },
     children: [{ type: 'code', code: { language: 'json', rich_text: s.match(/[^]{1,1900}/g).map(content => ({ type: 'text', text: { content } })) } }] });
   return row(p);
 }

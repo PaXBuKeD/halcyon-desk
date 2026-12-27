@@ -36,7 +36,7 @@ export async function updateCard(env, user, thread, b) {
   const id = b.link ? sheetId(b.link) || bad('bad_link') : row.sheet || bad('bad_link'); if (b.img && !https(b.img)) bad('bad_img');
   if (id !== row.sheet && usedBy(rows, id, row.uid, thread)) bad('in_use', 409);
   const v = await cells(env, id), m = await starter(env, thread), embed = headerEmbed(v, id), pic = await dress(embed, v, b.img, m, b.look);
-  if (b.look) return { embed, name: v.C6, link: LINK(id), moved: id !== row.sheet };
+  if (b.look) return { embed, name: v.C6, cls: v.T5, link: LINK(id), moved: id !== row.sheet };
   const type = v.is21 ? 'GSheet 2.1' : id === row.sheet && row.type ? row.type : 'Sheet เก่า', content = cardText(env, thread, m.content, type); if (content.length > 2000) bad('card_long', 409);
   await starter(env, thread, { method: 'PATCH', file: pic.file, body: { content, embeds: [embed], allowed_mentions: { parse: [] }, ...(pic.attachments ? { attachments: pic.attachments } : {}) } });
   let saved = true; try { await saveRow(env, row.page, { link: LINK(id), cls: v.T5, type, img: https(b.img) || undefined }); } catch { saved = false; }

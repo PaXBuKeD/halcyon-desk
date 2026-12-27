@@ -171,6 +171,25 @@ async function upgrade(env, user, kind, id, b) {
   if (b.act === 'undo') { const r = await UP.undo(env, t.sheet); if (!t.test) try { await setType(env, t.sheet, 'Sheet เก่า'); } catch { /* เปลี่ยนใน Notion เองได้ */ } return r; }
   return bad('bad_kind');
 }
+/**
+ * Rebuild แบบ manual (ทางหลัก): DM ตรวจใน Ticket แล้วมาบันทึก ไม่เขียน Sheet เลย
+ * b = { thread, link?, from, to, note, waive?, why?, look? } link = Sheet ที่ใช้หลัง Rebuild ว่าง = Sheet เดิมในทะเบียน / look = ดูข้อมูลก่อนบันทึก
+ * บันทึกก่อนเสมอ (นับสิทธิ์เดือนนี้และกันกดซ้ำ) แล้วค่อยแก้การ์ดกับทะเบียนและโพสต์ สองอย่างหลังพลาดได้โดยไม่ต้องบันทึกใหม่
+ */
+async function manualRebuild(env, user, b) {
+  if (!user.dm) bad('forbidden', 403);
+  const id = String(b.thread || ''), t = await rebuildTarget(env, user, 'chars', id), r = (await registry(env)).find(x => x.thread === id), list = await RB.history(env, id), used = RB.used(list), wait = list.some(x => x.status === 'รอตรวจ');
+  let problem = '';
+  const link = String(b.link || '').trim(), card = !!link || !!t.sheet;
+  let seen = null; if (card && (b.look || link)) try { seen = await updateCard(env, user, id, { link, look: true }); } catch (e) { if (link || !(e instanceof Err)) throw e; problem = e.code; } // Sheet เดิมอ่านไม่ได้ ให้ DM พิมพ์ Class เอง
+  if (b.look) return { from: r.cls, to: seen?.cls || '', name: seen?.name || r.name, moved: !!seen?.moved, card, problem, used, wait };
+  const s = (k, n) => String(b[k] || '').trim().slice(0, n), from = s('from', 200), to = s('to', 200), note = s('note', 1500), why = s('why', 1500);
+  if (wait) bad('rebuild_wait_dm', 409); if (used && !b.waive) bad('rebuild_used_dm', 409); if (used && !why) bad('rebuild_why', 409);
+  if (!from || !to || !note) bad('manual_blank');
+  await RB.create(env, { ...t, thread: id, from, to, why, waive: !!used, dm: user.name, msg: note }, { manual: true, note, link: seen?.link || r.link });
+  let done = null; if (card) try { done = await updateCard(env, user, id, { link }); } catch (e) { done = { ok: false, code: e.code || 'server' }; }
+  return { ok: true, card: done, ...await tell(env, id, rebuildText({ name: done?.name || seen?.name || r.name, rows: from === to ? [] : [['Class', from, to]], note, dm: user.name }, plain)) };
+}
 async function rebuildQueue(env, user) {
   if (!user.dm) bad('forbidden', 403); const [list, rows] = await Promise.all([RB.pending(env), registry(env)]);
   return { list: list.map(r => ({ ...r, uid: undefined, test: !rows.some(x => x.thread === r.thread) })) };
@@ -270,6 +289,7 @@ async function route(req, env, u, user) {
     if (p[0] === 'new') return newSheet(env, user, b);
     if (p[0] === 'cards') return user.dm ? linkCards(env, { thread: b.thread, dry: b.dry !== false, part: Number.isInteger(b.part) && b.part > 0 ? b.part : 0 }) : bad('forbidden', 403);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'card' && !p[3]) return updateCard(env, user, p[1], b);
+    if (p[0] === 'rebuilds' && !p[1]) return manualRebuild(env, user, b);
     if (p[0] === 'posts' && !p[1]) return user.dm ? newPost(env, b) : bad('forbidden', 403);
     if (p[0] === 'post') return repost(env, b.token);
   }

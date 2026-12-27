@@ -88,7 +88,12 @@ Worker ใส่ลิงก์เว็บนี้ในการ์ดขอ�
 
 ## เว็บ DM (repo halcyon-dmtools)
 คิว Rebuild, หน้าตรวจ และหน้าตรวจระบบ ย้ายไปที่ https://paxbuked.github.io/halcyon-dmtools/ แล้ว ลิงก์เดิม `#/rebuilds` และ `#/setup` พาไปเอง
-เว็บ DM โหลดโมดูลจาก repo นี้ตรง ๆ ห้ามเปลี่ยนชื่อไฟล์หรือ export เหล่านี้โดยไม่แก้ฝั่งนั้น: `api.js` (call, MSG), `sheet21.js` (sheetId), `restview.js` (rules), `rebuildview.js` (queueView, rebuildView), `cardview.js` (cardLook) และ importmap ใน `index.html`
+เว็บ DM โหลดโมดูลจาก repo นี้ตรง ๆ ห้ามเปลี่ยนชื่อไฟล์หรือ export เหล่านี้โดยไม่แก้ฝั่งนั้น: `api.js` (call, MSG), `sheet21.js` (sheetId), `restview.js` (rules), `rebuildview.js` (queueView, rebuildView), `cardview.js` (cardLook), `trade.js` (plain), `rebuildtext.js` (rebuildText), `postbox.js` (postBox) และ importmap ใน `index.html`
+
+## Rebuild 2 ทาง
+- **แบบ manual (ทางหลัก):** ผู้เล่นเปิด Ticket DM ตรวจแล้วกดบันทึกที่ `rebuild/#/new` ในเว็บ DM → `POST /rebuilds` (`manualRebuild` ใน worker/worker.js) จดแถวสถานะ "ผ่าน" ในฐานข้อมูลคำขอ Rebuild แก้การ์ดกับทะเบียน และให้ Tally โพสต์ ไม่เขียน Sheet
+- **ในเว็บ (Beta):** แท็บ Rebuild ของ Desk ส่งคำขอ DM กดผ่านแล้ว Tally เขียนลง Sheet
+- ทั้งสองทางนับสิทธิ์เดือนละ 1 ครั้งรวมกัน
 
 ## การ์ดบนหัวโพสต์ของตัวละคร
 - อัปเดตการ์ด: `#/c/<thread>/card` เจ้าของหรือ DM เท่านั้น / เปิดโพสต์ให้ตัวละครใหม่: เว็บ DM หน้า `post/` เฉพาะ role DM ทั้งสองงานอยู่ใน `worker/card.js` ไม่ผ่าน Apps Script แล้ว
