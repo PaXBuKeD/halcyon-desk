@@ -26,13 +26,16 @@ const PAGE = env => env.SITE_URL + '#/c/', MARK = '🛠️ ';
 const USE = 'อัปเวล Rest และซื้อขายของในเว็บ', WHAT = type => (type === 'GSheet 2.1' ? USE : /beyond/i.test(type) ? 'ใช้ได้กับ GSheet 2.1 สร้าง Sheet ใหม่ได้ใน Character Builder' : `ให้ Tally อัปเดต Sheet เป็น GSheet 2.1 แล้ว${USE}ได้`);
 export const cardLine = (env, thread, type = 'GSheet 2.1') => `${MARK}[**Halcyon Desk (Beta)**](<${PAGE(env)}${thread}>) ${WHAT(type)}\n-# Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug รายงานได้เสมอที่ <#${env.BUG_CHANNEL}>`;
 export function withLink(env, thread, content, type) {
-  const lines = String(content || '').split('\n'), i = lines.findIndex(l => l.includes(PAGE(env)));
+  const lines = String(content || '').split('\n'), i = lines.findIndex(l => l.includes(`${PAGE(env)}${thread}>`));
   if (i >= 0) lines.splice(i, /^-# Beta /.test(lines[i + 1] || '') ? 2 : 1, cardLine(env, thread, type)); else lines.push(cardLine(env, thread, type));
   return lines.join('\n').trim();
 }
-async function starter(env, thread, init) {
+/** แนบไฟล์ = multipart ไม่แนบ = JSON */
+const pack = (body, file) => { if (!file) return { headers: { 'User-Agent': UA, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }; const f = new FormData(); f.set('payload_json', JSON.stringify(body)); f.set('files[0]', file.blob, file.name); return { headers: { 'User-Agent': UA }, body: f }; };
+/** อ่านหรือแก้การ์ด init = { method: 'PATCH', body, file? } */
+export async function starter(env, thread, init) {
   for (let i = 0; ; i++) {
-    const r = await fetch(`${url(env)}/messages/${thread}?thread_id=${thread}`, { ...init, headers: { 'User-Agent': UA, ...(init ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(9000) }); if (r.ok) return r.json();
+    const r = await fetch(`${url(env)}/messages/${thread}?thread_id=${thread}`, { headers: { 'User-Agent': UA }, ...(init ? { method: init.method, ...pack(init.body, init.file) } : {}), signal: AbortSignal.timeout(init?.file ? 20000 : 9000) }); if (r.ok) return r.json();
     const j = await r.json().catch(() => ({})); if (r.status === 429 && i < 3) { await new Promise(f => setTimeout(f, Math.min(5000, (Number(j.retry_after) || 1) * 1000 + 100))); continue; }
     console.error(`card ${thread} ${r.status} ${j.code || ''}`); return bad(r.status === 404 ? 'card_not_ours' : 'post_failed', 502);
   }
@@ -41,5 +44,21 @@ async function starter(env, thread, init) {
 export async function linkCard(env, thread, dry, type) {
   const m = await starter(env, thread), content = withLink(env, thread, m.content, type); if (content === (m.content || '').trim()) return 'same';
   if (content.length > 2000) bad('card_long', 409); if (dry) return { from: m.content, to: content, embeds: (m.embeds || []).length, files: (m.attachments || []).length };
-  const n = await starter(env, thread, { method: 'PATCH', body: JSON.stringify({ content, allowed_mentions: { parse: [] } }) }); return (n.attachments || []).length === (m.attachments || []).length && (n.embeds || []).length === (m.embeds || []).length ? 'added' : 'check';
+  const n = await starter(env, thread, { method: 'PATCH', body: { content, allowed_mentions: { parse: [] } } }); return (n.attachments || []).length === (m.attachments || []).length && (n.embeds || []).length === (m.embeds || []).length ? 'added' : 'check';
+}
+/** ข้อความเหนือการ์ด: ลิงก์อัปเดตการ์ด (แทนลิงก์หน้าเก่า card.html) และลิงก์ Halcyon Desk บรรทัดอื่นคงเดิม */
+export function cardText(env, thread, content, type) {
+  const to = `${PAGE(env)}${thread}/card`; let t = String(content || '').replace(/https:\/\/[^\s<>()]*\/card\.html\?[^\s<>()]*/g, to);
+  if (!t.includes(to)) t = t.trim() + `\n🔄 [อัปเดตการ์ดจาก Sheet](<${to}>)`;
+  return withLink(env, thread, t, type);
+}
+/** เปิดโพสต์ใหม่ใน forum ตัวละคร คืน ID ของ thread / ไม่ได้คำตอบ = อาจเปิดไปแล้ว ห้ามส่งซ้ำเอง */
+export async function createPost(env, body, file) {
+  await hookInfo(env);
+  for (let i = 0; ; i++) {
+    let r; try { r = await fetch(`${url(env)}?wait=true`, { method: 'POST', ...pack(body, file), signal: AbortSignal.timeout(20000) }); } catch { bad('post_unsure', 504); }
+    const j = await r.json().catch(() => ({})); if (r.ok) return /^\d+$/.test(j.channel_id || '') ? j.channel_id : bad('post_unsure', 504);
+    console.error(`newpost ${r.status} ${j.code || ''} ${j.message || ''}`); if (r.status === 429 && i < 2) { await new Promise(f => setTimeout(f, Math.min(4000, (Number(j.retry_after) || 1) * 1000 + 100))); continue; }
+    bad(r.status >= 500 ? 'post_unsure' : 'post_failed', r.status >= 500 ? 504 : 502);
+  }
 }

@@ -1,0 +1,60 @@
+// การ์ดบนหัวโพสต์ของตัวละคร: อัปเดตจาก Sheet (เจ้าของหรือ DM) และเปิดโพสต์ใหม่ (DM) สิทธิ์ตรวจจากล็อกอิน Discord กับทะเบียน
+import { bad, Err } from './err.js';
+import { g, S, q, maker } from './google.js';
+import { registry, saveRow, addRow } from './registry.js';
+import { starter, createPost, cardText } from './discord.js';
+import { headerEmbed, forumTags } from '../js/cardembed.js';
+import { sheetId, SIGN } from '../js/sheet21.js';
+const KEYS = ['C6', 'T5', 'T7', 'AJ11', 'C148', 'C150', 'AE5', 'F148', 'I148', 'L148', 'F150', 'I150', 'L150', 'C176', 'I176'];
+const LINK = id => `https://docs.google.com/spreadsheets/d/${id}/edit`, https = v => (/^https:\/\/[^\s"<>]{4,1000}$/.test(String(v || '').trim()) ? String(v).trim() : '');
+/** อ่านช่องที่การ์ดใช้ Sheet ต้องเปิดให้คนมีลิงก์ดูได้หรือแชร์ให้บอท / Sheet เก่าบางไฟล์ไม่มีแท็บ v2.1 ใช้แท็บแรก */
+async function cells(env, id) {
+  const read = async tab => { const t = tab.replace(/'/g, "''"), j = await g(env, `${S(id)}/values:batchGet?${q([...KEYS, SIGN.cell].map(k => `'${t}'!${k}:${k}`))}&valueRenderOption=FORMATTED_VALUE`); const v = Object.fromEntries([...KEYS, SIGN.cell].map((k, i) => [k, String(j.valueRanges?.[i]?.values?.[0]?.[0] ?? '').trim()])); v.is21 = v[SIGN.cell].startsWith(SIGN.starts); return v; };
+  let v; try { v = await read('v2.1'); } catch (e) { if (!(e instanceof Err) || e.code !== 'not_21') throw e; const j = await g(env, `${S(id)}?fields=${encodeURIComponent('sheets.properties(title,hidden)')}`); v = await read((j.sheets.find(s => !s.properties.hidden) || j.sheets[0]).properties.title); }
+  if (!v.C6) bad('card_empty', 409); return v;
+}
+/** ดาวน์โหลดภาพมาแนบ ภาพจะได้ไม่หายตอนลิงก์เดิมหมดอายุ โหลดไม่ได้ = ใส่ลิงก์ตรง */
+async function picture(url) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) }), type = /^image\/(png|jpe?g|gif|webp)/.exec(r.headers.get('Content-Type') || ''); if (!r.ok || !type || +(r.headers.get('Content-Length') || 0) > 8e6) return null;
+    const b = await r.arrayBuffer(); return b.byteLength && b.byteLength <= 8e6 ? { name: 'card.' + type[1].replace('jpeg', 'jpg'), blob: new Blob([b], { type: type[0] }) } : null;
+  } catch { return null; }
+}
+/** ภาพของการ์ด: ลิงก์ที่กรอก > ภาพใน Sheet > ภาพเดิมบนการ์ด */
+async function dress(embed, v, img, old, look) {
+  const url = https(img) || https(v.C176); delete embed.image; if (!https(v.I176)) delete embed.thumbnail;
+  if (url) { const file = look ? null : await picture(url); embed.image = { url: file ? 'attachment://' + file.name : url }; return { url, file, attachments: file ? [{ id: 0, filename: file.name }] : [] }; }
+  const was = old?.embeds?.[0]?.image?.url || '', own = (old?.attachments || []).find(a => was && a.url.split('?')[0] === was.split('?')[0]);
+  if (was) embed.image = { url: own && !look ? 'attachment://' + own.filename : was }; return { url: '', file: null };
+}
+const usedBy = (rows, id, uid, thread) => rows.find(r => r.sheet === id && r.thread !== thread && (!uid || r.uid !== uid));
+
+/** อัปเดตการ์ดของตัวละครในทะเบียน b = { link?, img?, look? } look = ดูตัวอย่าง ไม่แก้อะไร */
+export async function updateCard(env, user, thread, b) {
+  const rows = await registry(env, true), row = rows.find(r => r.thread === thread) || bad('no_char', 404);
+  if (!user.dm && !(row.uid && row.uid === user.uid)) bad('forbidden', 403);
+  const id = b.link ? sheetId(b.link) || bad('bad_link') : row.sheet || bad('bad_link'); if (b.img && !https(b.img)) bad('bad_img');
+  if (id !== row.sheet && usedBy(rows, id, row.uid, thread)) bad('in_use', 409);
+  const v = await cells(env, id), m = await starter(env, thread), embed = headerEmbed(v, id), pic = await dress(embed, v, b.img, m, b.look);
+  if (b.look) return { embed, name: v.C6, link: LINK(id), moved: id !== row.sheet };
+  const type = v.is21 ? 'GSheet 2.1' : id === row.sheet && row.type ? row.type : 'Sheet เก่า', content = cardText(env, thread, m.content, type); if (content.length > 2000) bad('card_long', 409);
+  await starter(env, thread, { method: 'PATCH', file: pic.file, body: { content, embeds: [embed], allowed_mentions: { parse: [] }, ...(pic.attachments ? { attachments: pic.attachments } : {}) } });
+  let saved = true; try { await saveRow(env, row.page, { link: LINK(id), cls: v.T5, type, img: https(b.img) || undefined }); } catch { saved = false; }
+  return { ok: true, saved, name: v.C6 };
+}
+
+/** เปิดโพสต์ให้ตัวละครใหม่ที่ผ่านการตรวจ (DM) b = { link, uid, player, img?, look?, thread? } thread = โพสต์เปิดไปแล้วแต่ลงทะเบียนไม่สำเร็จ ทำต่อจากเดิม */
+export async function newPost(env, b) {
+  const id = sheetId(b.link) || bad('bad_link'), rows = await registry(env, true); if (b.img && !https(b.img)) bad('bad_img');
+  if (rows.some(r => r.sheet === id)) bad('has_post', 409);
+  const v = await cells(env, id), embed = headerEmbed(v, id), pic = await dress(embed, v, b.img, null, b.look || b.thread);
+  if (b.look) { let uid = ''; try { uid = (await maker(env, id))?.uid || ''; } catch { /* ไม่รู้ว่าใครสร้าง ให้ DM กรอก */ } const known = rows.find(r => r.uid && r.uid === uid); return { embed, name: v.C6, uid, player: known?.player || '', is21: v.is21, players: [...new Map(rows.filter(r => r.uid).map(r => [r.uid, r.player])).entries()].map(([uid, player]) => ({ uid, player })) }; }
+  const uid = String(b.uid || '').trim(), type = v.is21 ? 'GSheet 2.1' : 'Sheet เก่า'; if (!/^\d{15,21}$/.test(uid)) bad('bad_uid');
+  const player = '@' + (String(b.player || '').trim().replace(/^@/, '').slice(0, 60) || bad('no_player')), first = `**Player:** <@${uid}>`; let thread = String(b.thread || '');
+  if (thread) { if (!/^\d{15,22}$/.test(thread) || rows.some(r => r.thread === thread)) bad('no_char', 404); if (!(await starter(env, thread)).content.includes(uid)) bad('no_char', 404); }
+  else thread = await createPost(env, { thread_name: v.C6.slice(0, 100), applied_tags: forumTags(v), content: first, embeds: [embed], allowed_mentions: { users: [uid] }, ...(pic.attachments ? { attachments: pic.attachments } : {}) }, pic.file);
+  const url = `https://discord.com/channels/${env.GUILD_ID}/${thread}`, out = { ok: true, thread, url, name: v.C6, links: true, saved: true }; // ตั้งแต่ตรงนี้โพสต์อยู่ใน Discord แล้ว ห้ามตอบว่าไม่สำเร็จ
+  try { await starter(env, thread, { method: 'PATCH', body: { content: cardText(env, thread, first, type), allowed_mentions: { parse: [] } } }); } catch { out.links = false; }
+  try { await addRow(env, { name: v.C6, player, uid, cls: v.T5, type, link: LINK(id), thread: url, img: https(b.img) || https(v.C176), own: https(b.img) }); } catch { out.saved = false; }
+  return out;
+}

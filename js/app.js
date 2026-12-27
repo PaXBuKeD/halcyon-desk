@@ -27,8 +27,8 @@ async function home(n) {
 }
 
 const WHY = {
-  beyond: ['ตัวละครนี้ใช้ D&D Beyond', 'เว็บนี้แก้ได้เฉพาะ GSheet 2.1 ของแคมเปญ ถ้าอยากย้ายมา สร้าง Sheet ใหม่ (สร้างได้ถึง Level 5 แล้วอัปต่อในเว็บนี้โดยไม่ใช้ DT แจ้ง DM ให้ตรวจ) ใน <a href="https://paxbuked.github.io/Halcyon-Chronicle-Character-Builder/" target="_blank" rel="noopener">Character Builder</a> แล้วกด "อัปเดตการ์ด" ในหัวโพสต์ของ thread เพื่อเปลี่ยนลิงก์ Sheet'],
-  no_link: ['ยังไม่มีลิงก์ Sheet ในทะเบียน', 'กด "อัปเดตการ์ด" ในหัวโพสต์ของ thread แล้วใส่ลิงก์ Sheet'],
+  beyond: ['ตัวละครนี้ใช้ D&D Beyond', 'เว็บนี้แก้ได้เฉพาะ GSheet 2.1 ของแคมเปญ ถ้าอยากย้ายมา สร้าง Sheet ใหม่ (สร้างได้ถึง Level 5 แล้วอัปต่อในเว็บนี้โดยไม่ใช้ DT แจ้ง DM ให้ตรวจ) ใน <a href="https://paxbuked.github.io/Halcyon-Chronicle-Character-Builder/" target="_blank" rel="noopener">Character Builder</a> แล้วกด "อัปเดตการ์ด" ด้านบนเพื่อเปลี่ยนลิงก์ Sheet'],
+  no_link: ['ยังไม่มีลิงก์ Sheet ในทะเบียน', 'กด "อัปเดตการ์ด" ด้านบน แล้วใส่ลิงก์ Sheet'],
   not_21: ['Sheet นี้เป็นรุ่นเก่า', 'เว็บนี้อ่านและแก้ได้เฉพาะ GSheet 2.1 ของแคมเปญ เล่นต่อด้วย Sheet เดิมได้ตามปกติ หรือให้ Tally อัปเดตเป็น GSheet 2.1 ในไฟล์เดิมให้ ข้อมูลตัวละครย้ายไปด้วยและย้อนกลับได้'],
   upgrade_busy: ['Sheet นี้อัปเดตเป็น GSheet 2.1 ค้างอยู่', 'แท็บเก่ายังอยู่ครบ เปิดหน้าอัปเดตเพื่อทำต่อหรือย้อนกลับ'],
   sheet_private: ['เปิด Sheet ไม่ได้', 'แชร์ Sheet ให้บัญชีบอทตามขั้นตอนด้านล่าง แล้วกดตรวจอีกครั้ง'],
@@ -60,7 +60,7 @@ function sheetView(s) {
 /** แท็บ Avrae ยังทดลองอยู่ เห็นเฉพาะ DM (เปิดให้ทุกคน = คืน true) */
 const seesCC = () => DEMO || !!me?.dm;
 const head = (r, tab, url) => { const { char: c, sheet: s } = r, img = s?.img || c.img;
-  return `<p class="back"><a href="#/">◀ ตัวละครทั้งหมด</a></p><header class="hero">${img ? `<img src="${href(img)}" alt="ภาพของ ${esc(c.name)}" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(s?.name || c.name)}</h1><p>${s ? [s.cls, s.species, s.background].filter(Boolean).map(esc).join(' / ') : esc(c.cls)}</p><p class="mut">${esc(c.player)}${s ? ` / Level ${s.level ?? '–'}` : ''}${c.test ? ` / ${esc(c.name)}` : ''}</p><p class="out">${c.link ? `<a href="${href(c.link)}" target="_blank" rel="noopener">เปิด Sheet</a>` : ''}${c.threadUrl ? `<a href="${href(c.threadUrl)}" target="_blank" rel="noopener">เปิด thread</a>` : ''}</p></div></header>${s ? `<nav class="tabs" aria-label="ส่วนของตัวละคร"><a href="${url}"${tab ? '' : ' aria-current="page"'}>ภาพรวม</a><a href="${url}/rest"${tab === 'rest' ? ' aria-current="page"' : ''}>Rest</a><a href="${url}/shop"${tab === 'shop' ? ' aria-current="page"' : ''}>ร้านค้า</a><a href="${url}/level"${tab === 'level' ? ' aria-current="page"' : ''}>อัปเวล</a><a href="${url}/rebuild"${tab === 'rebuild' ? ' aria-current="page"' : ''}>Rebuild</a>${seesCC() ? `<a href="${url}/avrae"${tab === 'avrae' ? ' aria-current="page"' : ''}>Avrae</a>` : ''}</nav>` : ''}`; };
+  return `<p class="back"><a href="#/">◀ ตัวละครทั้งหมด</a></p><header class="hero">${img ? `<img src="${href(img)}" alt="ภาพของ ${esc(c.name)}" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(s?.name || c.name)}</h1><p>${s ? [s.cls, s.species, s.background].filter(Boolean).map(esc).join(' / ') : esc(c.cls)}</p><p class="mut">${esc(c.player)}${s ? ` / Level ${s.level ?? '–'}` : ''}${c.test ? ` / ${esc(c.name)}` : ''}</p><p class="out">${c.link ? `<a href="${href(c.link)}" target="_blank" rel="noopener">เปิด Sheet</a>` : ''}${c.threadUrl ? `<a href="${href(c.threadUrl)}" target="_blank" rel="noopener">เปิด thread</a>` : ''}${(c.mine || me?.dm) && c.thread && tab !== 'card' && !DEMO ? `<a href="${url}/card">อัปเดตการ์ด</a>` : ''}</p></div></header>${s ? `<nav class="tabs" aria-label="ส่วนของตัวละคร"><a href="${url}"${tab ? '' : ' aria-current="page"'}>ภาพรวม</a><a href="${url}/rest"${tab === 'rest' ? ' aria-current="page"' : ''}>Rest</a><a href="${url}/shop"${tab === 'shop' ? ' aria-current="page"' : ''}>ร้านค้า</a><a href="${url}/level"${tab === 'level' ? ' aria-current="page"' : ''}>อัปเวล</a><a href="${url}/rebuild"${tab === 'rebuild' ? ' aria-current="page"' : ''}>Rebuild</a>${seesCC() ? `<a href="${url}/avrae"${tab === 'avrae' ? ' aria-current="page"' : ''}>Avrae</a>` : ''}</nav>` : ''}`; };
 /** สลับแท็บภายใน 1 นาทีไม่ต้องอ่าน Sheet ใหม่ / บันทึก สลับไปหน้าต่างอื่นแล้วกลับมา หรือกดลองใหม่ = อ่านใหม่เสมอ (ตอนบันทึก Worker เทียบกับ Sheet จริงอยู่แล้ว) */
 let memo = null; for (const [t, k] of [[window, 'wrote'], [document, 'visibilitychange']]) t.addEventListener(k, () => { memo = null; });
 async function readChar(path, fresh) {
@@ -72,6 +72,7 @@ const warm = () => { if (navigator.connection?.saveData) return; (window.request
 async function char(n, id, tab, test, fresh) {
   const path = (test ? '/sheets/' : '/chars/') + id, url = `#/${test ? 't' : 'c'}/${id}`, r = await readChar(path, fresh); if (n !== turn) return; const { char: c, sheet: s, problem } = r, why = WHY[problem];
   const title = () => { const im = $('.hero img'); if (im) im.onerror = () => im.remove(); document.title = (s?.name || c.name) + ' · Halcyon Desk'; };
+  if (tab === 'card' && c.thread && (c.mine || me?.dm) && !DEMO) { $('#app').innerHTML = head(r, tab, url) + '<div id="rest-box"></div>'; title(); return (await import('./cardview.js')).cardView($('#rest-box'), r, path); }
   if (tab === 'upgrade' && c.can && !['beyond', 'no_link', 'sheet_private', 'sheet_gone'].includes(problem)) {
     $('#app').innerHTML = head(r, tab, url) + '<div id="rest-box"><p class="load">กำลังอ่าน Sheet เก่าและข้อมูลจากหนังสือ… <span id="pc"></span></p></div>'; title();
     const [v, w] = await Promise.all([import('./restview.js'), import('./upgradeview.js')]), db = await v.rules(k => { const e = $('#pc'); if (e && n === turn) e.textContent = k + '%'; }).catch(e => { console.error(e); throw Object.assign(new Error('โหลดข้อมูลจากหนังสือไม่สำเร็จ ลองใหม่อีกครั้ง'), { code: 'data' }); }); if (n !== turn) return;
@@ -96,7 +97,7 @@ async function char(n, id, tab, test, fresh) {
   ${c.can && (problem === 'sheet_private' || (s && !r.editor)) ? share(r) : ''}${s && r.editor && c.can ? '<p class="good">✓ Sheet เชื่อมกับ Tally แล้ว</p>' : ''}${s ? sheetView(s) : ''}${s && r.upgraded && c.can ? `<p class="mut">Sheet นี้อัปเดตมาจากรุ่นเก่า <a href="${url}/upgrade">ย้อนกลับไปใช้ Sheet เก่า</a></p>` : ''}`; title(); if (s && c.can) warm();
 }
 async function go(fresh) {
-  const n = ++turn, h = location.hash, at = /^#\/(c\/(\d{15,22})|t\/([\w-]{20,80}))(?:\/(rest|shop|level|rebuild|upgrade|avrae))?$/.exec(h); guard = () => false; document.title = 'Halcyon Desk';
+  const n = ++turn, h = location.hash, at = /^#\/(c\/(\d{15,22})|t\/([\w-]{20,80}))(?:\/(rest|shop|level|rebuild|upgrade|avrae|card))?$/.exec(h); guard = () => false; document.title = 'Halcyon Desk';
   if (h === '#/rebuilds' || h === '#/setup') return location.replace(LINKS.dm + (h === '#/setup' ? 'system/' : 'rebuild/')); // ย้ายไปเว็บ DM แล้ว
   if (note) { toast(note); note = ''; }
   if (!me) { $('#app').innerHTML = `<section class="hello"><h1>จัดการตัวละครของคุณในที่เดียว</h1><p>เข้าสู่ระบบด้วย Discord เพื่อเปิดตัวละครจากทะเบียนของ The Halcyon Chronicles</p><button class="main" data-do="login">เข้าสู่ระบบด้วย Discord</button></section>`; return; }

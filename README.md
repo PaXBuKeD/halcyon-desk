@@ -88,4 +88,8 @@ Worker ใส่ลิงก์เว็บนี้ในการ์ดขอ�
 
 ## เว็บ DM (repo halcyon-dmtools)
 คิว Rebuild, หน้าตรวจ และหน้าตรวจระบบ ย้ายไปที่ https://paxbuked.github.io/halcyon-dmtools/ แล้ว ลิงก์เดิม `#/rebuilds` และ `#/setup` พาไปเอง
-เว็บ DM โหลดโมดูลจาก repo นี้ตรง ๆ ห้ามเปลี่ยนชื่อไฟล์หรือ export เหล่านี้โดยไม่แก้ฝั่งนั้น: `api.js` (call, MSG), `sheet21.js` (sheetId), `restview.js` (rules), `rebuildview.js` (queueView, rebuildView) และ importmap ใน `index.html`
+เว็บ DM โหลดโมดูลจาก repo นี้ตรง ๆ ห้ามเปลี่ยนชื่อไฟล์หรือ export เหล่านี้โดยไม่แก้ฝั่งนั้น: `api.js` (call, MSG), `sheet21.js` (sheetId), `restview.js` (rules), `rebuildview.js` (queueView, rebuildView), `cardview.js` (cardLook) และ importmap ใน `index.html`
+
+## การ์ดบนหัวโพสต์ของตัวละคร
+- อัปเดตการ์ด: `#/c/<thread>/card` เจ้าของหรือ DM เท่านั้น / เปิดโพสต์ให้ตัวละครใหม่: เว็บ DM หน้า `post/` เฉพาะ role DM ทั้งสองงานอยู่ใน `worker/card.js` ไม่ผ่าน Apps Script แล้ว
+- **ห้ามลบหรือเปลี่ยน webhook ของ forum ตัวละคร** Discord ให้แก้การ์ดได้เฉพาะ webhook ตัวที่โพสต์การ์ดนั้น เปลี่ยนแล้วการ์ดเดิมทุกใบจะแก้ไม่ได้

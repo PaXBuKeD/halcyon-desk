@@ -13,6 +13,7 @@ import * as RB from './rebuild.js';
 import * as UP from './upgrade.js';
 import * as AT from './atlas.js';
 import * as CAL from './calendar.js';
+import { updateCard, newPost } from './card.js';
 import { rebuildText } from '../js/rebuildtext.js';
 import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
 import { levelText } from '../js/leveltext.js';
@@ -268,6 +269,8 @@ async function route(req, env, u, user) {
     if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return b.kind === 'fill' ? fill(env, p[1], b) : save(env, p[1], b, ''); }
     if (p[0] === 'new') return newSheet(env, user, b);
     if (p[0] === 'cards') return user.dm ? linkCards(env, { thread: b.thread, dry: b.dry !== false, part: Number.isInteger(b.part) && b.part > 0 ? b.part : 0 }) : bad('forbidden', 403);
+    if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'card' && !p[3]) return updateCard(env, user, p[1], b);
+    if (p[0] === 'posts' && !p[1]) return user.dm ? newPost(env, b) : bad('forbidden', 403);
     if (p[0] === 'post') return repost(env, b.token);
   }
   return bad('not_found', 404);

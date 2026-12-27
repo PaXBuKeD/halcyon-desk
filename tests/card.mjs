@@ -1,0 +1,60 @@
+// ทดสอบการ์ดและการเปิดโพสต์: node tests/card.mjs (จำลอง Discord, Notion, Google) / --serve = เปิดไว้ลองหน้าเว็บ
+import assert from 'node:assert/strict';
+import worker from '../worker/worker.js';
+const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const pem = '-----BEGIN PRIVATE KEY-----\n' + Buffer.from(await crypto.subtle.exportKey('pkcs8', kp.privateKey)).toString('base64') + '\n-----END PRIVATE KEY-----\n';
+const env = { SITE_URL: 'https://paxbuked.github.io/halcyon-desk/', GUILD_ID: '77', SESSION_SECRET: 'x'.repeat(40), REGISTRY_DB: 'reg', NOTION_TOKEN: 'nt', CHARACTER_FORUM: 'forum', BUG_CHANNEL: '99', LIVE: 'on', DISCORD_WEBHOOK: 'https://discord.com/api/webhooks/1/abc', GOOGLE_KEY: JSON.stringify({ client_email: 'bot@p.iam', private_key: pem, private_key_id: 'k' }) };
+const ID = c => c.repeat(30), T = i => '15800000000000000' + i, U = i => '10000000000000000' + i, OLD = 'https://paxbuked.github.io/Halcyon-Chronicle-Character-Builder/card.html';
+const sheets = { [ID('a')]: { tab: 'v2.1', C6: 'Maren', T5: 'Life Cleric 5', T7: 'Human', C150: 'Female', AR59: '▽ web: x' }, [ID('b')]: { tab: 'v2.1', C6: 'Bob', T5: 'Bard 2', T7: 'Elf', AR59: '' }, [ID('n')]: { tab: 'v2.1', C6: 'Nova', T5: 'Wizard 5 / Rogue 1', T7: 'Orc', C150: 'Male', C176: 'https://img.test/n.png', AR59: '▽ web: x', maker: U(1) }, [ID('o')]: { tab: 'Sheet หลัก', C6: 'Olda', T5: 'Monk 3' }, [ID('e')]: { tab: 'v2.1', C6: '' } };
+const text = s => ({ rich_text: [{ plain_text: s }] }), row = (id, name, uid, sheet, thread) => ({ id, properties: { 'ชื่อตัวละคร': { title: [{ plain_text: name }] }, 'ผู้เล่น': text('@p' + uid.at(-1)), 'Discord ID': text(uid), 'ประเภท Sheet': { select: { name: 'GSheet 2.1' } }, 'สถานะ': { select: { name: 'Active' } }, 'ลิงก์ Sheet': { url: `https://docs.google.com/spreadsheets/d/${sheet}/edit` }, Thread: { url: 'https://discord.com/channels/77/' + thread } } });
+const reg = [row('r1', 'Maren', U(1), ID('a'), T(1)), row('r2', 'Bob', U(2), ID('b'), T(2))];
+const msgs = { [T(1)]: { content: `**Player:** <@${U(1)}>\n📜 [อัปเดตการ์ดจาก Sheet](<${OLD}?s=${ID('a')}&t=${T(1)}>)`, embeds: [{ title: 'Maren', image: { url: 'https://cdn.test/a/old.png?ex=1' } }], attachments: [{ id: '5', filename: 'old.png', url: 'https://cdn.test/a/old.png?ex=2' }] }, [T(2)]: { content: 'x', embeds: [], attachments: [] } };
+const patches = [], made = []; let notionDown = false, hookDown = 0;
+const near = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  const J = (o, status = 200) => new Response(JSON.stringify(o), { status }), u = new URL(url);
+  if (u.host === 'oauth2.googleapis.com') return J({ access_token: 't', expires_in: 3600 });
+  if (u.host === 'img.test') return u.pathname === '/n.png' ? new Response(new Uint8Array([1, 2, 3]), { headers: { 'Content-Type': 'image/png' } }) : new Response('<html>', { headers: { 'Content-Type': 'text/html' } });
+  if (u.host === 'api.notion.com') { if (u.pathname.endsWith('/query')) return J({ results: reg }); if (notionDown) return J({}, 500); const b = JSON.parse(init.body); if (init.method === 'PATCH') { const r = reg.find(x => u.pathname.endsWith(x.id)); Object.assign(r.properties, JSON.parse(JSON.stringify(b.properties), (k, v) => (v?.text?.content !== undefined ? { plain_text: v.text.content } : v))); return J({}); } assert.equal(b.parent.database_id, 'reg'); reg.push({ id: 'r' + (reg.length + 1), children: b.children, properties: JSON.parse(JSON.stringify(b.properties), (k, v) => (v?.text?.content !== undefined ? { plain_text: v.text.content } : v)) }); return J({}); }
+  if (u.host === 'discord.com') {
+    const body = init.body instanceof FormData ? { ...JSON.parse(init.body.get('payload_json')), file: init.body.get('files[0]')?.name } : init.body && JSON.parse(init.body), m = /\/messages\/(\d+)/.exec(u.pathname);
+    if (m) { const x = msgs[m[1]]; if (!x) return J({ code: 10008 }, 404); if (init.method === 'PATCH') { assert.deepEqual(body.allowed_mentions, { parse: [] }); patches.push(body); if (body.attachments) x.attachments = []; Object.assign(x, body.embeds ? { embeds: body.embeds } : {}, { content: body.content }); } return J(x); }
+    if (init.method !== 'POST') return J({ channel_id: 'forum', name: 'Tally' }); if (hookDown) return J({}, hookDown); const id = T(made.length + 3); made.push(body); msgs[id] = { content: body.content, embeds: body.embeds, attachments: [] }; return J({ id, channel_id: id });
+  }
+  const id = /\/(?:spreadsheets|files)\/([\w-]+)/.exec(u.pathname)[1], f = sheets[id]; if (!f) return J({}, 404);
+  if (u.pathname.endsWith(':batchGet')) { const rs = u.searchParams.getAll('ranges').map(r => /^'(.+)'!([A-Z]+\d+):/.exec(r)); if (rs.some(r => !r || r[1] !== f.tab)) return J({ error: 'range' }, 400); return J({ valueRanges: rs.map(r => (f[r[2]] ? { values: [[f[r[2]]]] } : {})) }); }
+  if (u.searchParams.get('fields')?.startsWith('developerMetadata')) return J(f.maker ? { developerMetadata: [{ metadataId: 1, metadataKey: 'halcyonMaker', metadataValue: JSON.stringify({ uid: f.maker, cells: {} }) }] } : {});
+  if (u.searchParams.has('ranges')) return J({ sheets: [] });
+  if (u.host === 'www.googleapis.com') return J({ name: f.C6, capabilities: { canEdit: true } });
+  return J({ sheets: [{ properties: { title: 'ซ่อน', hidden: true } }, { properties: { title: f.tab } }] });
+};
+const tok = (uid, dm) => worker._sign({ use: 'session', uid, name: 'N', avatar: '', dm, exp: Date.now() + 1e6 }, env.SESSION_SECRET);
+if (process.argv.includes('--serve')) {
+  const http = await import('node:http'); console.log(await tok(U(9), true)); console.log(await tok(U(1), false)); console.log(await tok(U(2), false));
+  http.createServer(async (q, s) => { let b = ''; for await (const x of q) b += x; const r = await worker.fetch(new Request('http://w' + q.url, { method: q.method, headers: q.headers, body: b || undefined }), env); s.writeHead(r.status, Object.fromEntries(r.headers)); s.end(await r.text()); }).listen(8798);
+} else {
+  let n = 0; const t = async (name, f) => { await f(); n++; console.log('✓', name); }, L = c => `https://docs.google.com/spreadsheets/d/${ID(c)}/edit`;
+  const req = async (path, who, dm, body) => { const r = await worker.fetch(new Request('https://w.test' + path, { method: 'POST', headers: who ? { Authorization: 'Bearer ' + await tok(who, dm) } : {}, body: JSON.stringify(body) }), env); return { s: r.status, ...await r.json() }; };
+  const card = (who, b, dm = false, th = T(1)) => req(`/chars/${th}/card`, who, dm, b), post = (b, dm = true) => req('/posts', U(9), dm, b);
+  await t('อัปเดตการ์ด: เฉพาะเจ้าของหรือ DM และเอา Sheet ของคนอื่นมาใส่ไม่ได้', async () => {
+    assert.equal((await card('', {})).error, 'login'); assert.equal((await card(U(2), {})).error, 'forbidden'); assert.equal((await card(U(1), { link: L('b') })).error, 'in_use'); assert.equal((await card(U(1), {}, false, T(8))).error, 'no_char'); assert.equal((await card(U(1), { link: 'https://evil.test' })).error, 'bad_link'); assert.equal((await card(U(1), { link: L('e') })).error, 'card_empty'); assert.equal((await card(U(1), { img: 'http://x' })).error, 'bad_img'); assert.equal(patches.length, 0);
+  });
+  await t('ดูตัวอย่างไม่แก้อะไร อัปเดตแล้วเปลี่ยนลิงก์เก่า คงบรรทัดเดิมและภาพเดิม', async () => {
+    let r = await card(U(1), { look: true }); assert.equal(r.embed.title, 'Maren'); assert.equal(r.embed.image.url, 'https://cdn.test/a/old.png?ex=1'); assert.equal(patches.length, 0);
+    r = await card(U(1), {}); assert(r.ok && r.saved); const p = patches.at(-1), c = p.content; assert(c.startsWith(`**Player:** <@${U(1)}>\n📜 [อัปเดตการ์ดจาก Sheet](<${env.SITE_URL}#/c/${T(1)}/card>)\n🛠️ `)); assert(!c.includes('card.html')); assert(!('attachments' in p)); assert.equal(p.embeds[0].image.url, 'attachment://old.png');
+    await card(U(1), {}); assert.equal(patches.at(-1).content, c);
+    const { cardLine, withLink } = await import('../worker/discord.js'); assert.equal(withLink(env, T(1), c, 'GSheet 2.1'), c); assert(c.endsWith(cardLine(env, T(1), 'GSheet 2.1')));
+  });
+  await t('ย้าย Sheet: ภาพแนบใหม่ ทะเบียนเปลี่ยนตาม', async () => { const r = await card(U(1), { link: L('n') }); assert(r.saved); const p = patches.at(-1); assert.equal(p.file, 'card.png'); assert.equal(p.embeds[0].image.url, 'attachment://card.png'); assert.equal(reg[0].properties['ลิงก์ Sheet'].url, L('n')); assert.equal(reg[0].properties['Class / Level'].rich_text[0].plain_text, 'Wizard 5 / Rogue 1'); await card(U(1), { link: L('a'), img: 'https://img.test/page' }); assert.equal(patches.at(-1).embeds[0].image.url, 'https://img.test/page'); assert.deepEqual(patches.at(-1).attachments, []); });
+  await t('เปิดโพสต์: เฉพาะ DM เดาเจ้าของจากคนที่สร้าง Sheet และไม่เปิดซ้ำ', async () => {
+    assert.equal((await post({ link: L('n') }, false)).error, 'forbidden'); assert.equal((await post({ link: L('a'), look: true })).error, 'has_post'); let r = await post({ link: L('n'), look: true }); assert.deepEqual([r.name, r.uid, r.player, r.players.length], ['Nova', U(1), '@p1', 2]); assert.equal(made.length, 0);
+    assert.equal((await post({ link: L('n'), uid: 'valennite', player: 'x' })).error, 'bad_uid'); assert.equal((await post({ link: L('n'), uid: U(1) })).error, 'no_player');
+    r = await post({ link: L('n'), uid: U(1), player: 'p1' }); assert(r.ok && r.saved && r.links); const m = made[0]; assert.equal(m.thread_name, 'Nova'); assert.deepEqual(m.allowed_mentions, { users: [U(1)] }); assert(m.applied_tags.length >= 4 && m.applied_tags.length <= 5); assert.equal(m.file, 'card.png');
+    const c = msgs[r.thread].content; assert(c.includes(`#/c/${r.thread}/card>`) && c.includes(`#/c/${r.thread}>`)); const x = reg.at(-1); assert.equal(x.properties['ผู้เล่น'].rich_text[0].plain_text, '@p1'); assert.equal(x.properties.Thread.url, r.url); assert.equal(x.children[0].image.external.url, 'https://img.test/n.png'); assert.equal((await post({ link: L('n'), uid: U(1), player: 'p1' })).error, 'has_post'); assert.equal(made.length, 1);
+  });
+  await t('ลงทะเบียนไม่สำเร็จ ทำต่อได้โดยไม่เปิดโพสต์ซ้ำ / Discord ไม่ตอบ บอกว่าอาจเปิดไปแล้ว / Sheet เก่าที่ไม่มีแท็บ v2.1', async () => {
+    hookDown = 500; assert.equal((await post({ link: L('o'), uid: U(3), player: '@new' })).error, 'post_unsure'); hookDown = 0; notionDown = true; let r = await post({ link: L('o'), uid: U(3), player: '@new' }); assert(r.ok && !r.saved); notionDown = false; const k = made.length;
+    assert.equal((await post({ link: L('o'), uid: U(4), player: 'z', thread: r.thread })).error, 'no_char'); r = await post({ link: L('o'), uid: U(3), player: '@new', thread: r.thread }); assert(r.saved); assert.equal(made.length, k); assert.equal(reg.at(-1).properties['ประเภท Sheet'].select.name, 'Sheet เก่า');
+  });
+  console.log(`ผ่านครบ ${n} ข้อ`);
+}

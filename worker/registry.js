@@ -1,4 +1,4 @@
-// ทะเบียนตัวละครใน Notion (อ่านอย่างเดียว) / secret: NOTION_TOKEN
+// ทะเบียนตัวละครใน Notion / secret: NOTION_TOKEN
 import { bad } from './err.js';
 import { sheetId } from '../js/sheet21.js';
 
@@ -29,6 +29,15 @@ export async function setType(env, sheet, type) {
   for (const r of (await registry(env, true)).filter(x => x.sheet === sheet && x.type !== type)) { const a = await fetch('https://api.notion.com/v1/pages/' + r.page, { method: 'PATCH', headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: JSON.stringify({ properties: { 'ประเภท Sheet': { select: { name: type } } } }) }); if (!a.ok) { console.error('notion type ' + a.status + ' ' + (await a.text()).slice(0, 200)); bad('notion', 503); } }
   cache = null;
 }
+const rich = v => ({ rich_text: v ? [{ text: { content: String(v).slice(0, 1900) } }] : [] }), today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
+async function send(env, method, path, body) {
+  const r = await fetch('https://api.notion.com/v1/' + path, { method, headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  cache = null; if (!r.ok) { console.error('notion row ' + r.status + ' ' + (await r.text()).slice(0, 300)); bad('notion', 503); }
+}
+/** หลังอัปเดตการ์ด: ลิงก์ Sheet, Class, ประเภท, วันที่ (ชื่อและผู้เล่นไม่แตะ) */
+export const saveRow = (env, page, r) => send(env, 'PATCH', 'pages/' + page, { properties: { 'ลิงก์ Sheet': { url: r.link }, 'Class / Level': rich(r.cls), 'ประเภท Sheet': { select: { name: r.type } }, 'อัปเดตการ์ดล่าสุด': { date: { start: today() } }, ...(r.img ? { 'ภาพการ์ด': { url: r.img } } : {}) } });
+/** ตัวละครใหม่หลัง Tally เปิดโพสต์ ภาพอยู่ในเนื้อหน้าให้ Gallery แสดง */
+export const addRow = (env, r) => send(env, 'POST', 'pages', { parent: { database_id: env.REGISTRY_DB }, properties: { 'ชื่อตัวละคร': { title: [{ text: { content: r.name.slice(0, 200) } }] }, 'ผู้เล่น': rich(r.player), 'Discord ID': rich(r.uid), 'Class / Level': rich(r.cls), 'ประเภท Sheet': { select: { name: r.type } }, 'ลิงก์ Sheet': { url: r.link }, Thread: { url: r.thread }, 'สถานะ': { select: { name: 'Active' } }, 'หัวโพสต์โดย': { select: { name: 'Tally' } }, 'อัปเดตการ์ดล่าสุด': { date: { start: today() } }, ...(r.own ? { 'ภาพการ์ด': { url: r.own } } : {}), ...(r.img ? { 'ภาพตัวละคร': { files: [{ name: r.name.slice(0, 90), external: { url: r.img } }] } } : {}) }, ...(r.img ? { children: [{ type: 'image', image: { type: 'external', external: { url: r.img } } }] } : {}) });
 export const forget = () => { cache = null; };
 /** ตัวละครที่ยังเล่นอยู่ของ Discord ID นี้ (ให้เว็บ Bastion) / level 0 = ทะเบียนไม่ได้บอก */
 export const charsOf = (rows, uid) => rows.filter(r => uid && r.uid === uid && r.thread && r.name && (!r.status || /^active$/i.test(r.status)))
