@@ -1,0 +1,127 @@
+// สมุดบันทึก DM (เว็บ halcyon-dmtools/notes/): โพสต์ ส่วนที่ DM คนอื่นเพิ่ม และรูป อยู่ใน D1 ทั้งหมด (binding ATLAS_NOTES)
+// ห้ามเขียนลง Notion เพราะผู้เล่นเปิดอ่านได้ / ทุกคำสั่งตรวจ role DM ใน worker.js ก่อนมาถึงไฟล์นี้
+// ข้อมูลโลกจาก Notion (เทพ ดินแดน สถานที่) อ่านอย่างเดียว / ref = "p:<รหัสโพสต์>" หรือ "n:<รหัสหน้า Notion>"
+import { Err, bad } from './err.js';
+import { places, KINDS } from './atlas.js';
+
+const MAIN = ['NPC', 'Faction', 'Organization', 'Location', 'Item', 'Creature', 'Event', 'Lore', 'Session'];
+const DAY = 864e5, ID = /^[a-z0-9]{16}$/, REF = /^(p:[a-z0-9]{16}|n:[0-9a-f]{32})$/, TAG = /^[A-Za-z0-9][A-Za-z0-9 '&-]{0,29}$/, PIC = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join('');
+
+/* ---------- D1 ---------- */
+let ready = false;
+export const forgetCodex = () => { ready = false; memo = {}; };
+async function db(env) {
+  if (!env.ATLAS_NOTES) bad('codex_db', 503);
+  if (!ready) { await env.ATLAS_NOTES.batch([
+    'CREATE TABLE IF NOT EXISTS codex_posts (id TEXT PRIMARY KEY, title TEXT NOT NULL, th TEXT NOT NULL, tags TEXT NOT NULL, body TEXT NOT NULL, imgs TEXT NOT NULL, links TEXT NOT NULL, uid TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, edited INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)',
+    'CREATE TABLE IF NOT EXISTS codex_adds (id TEXT PRIMARY KEY, ref TEXT NOT NULL, body TEXT NOT NULL, imgs TEXT NOT NULL, uid TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, edited INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)',
+    'CREATE TABLE IF NOT EXISTS codex_imgs (id TEXT PRIMARY KEY, big TEXT NOT NULL, small TEXT NOT NULL, uid TEXT NOT NULL, at INTEGER NOT NULL, owner TEXT NOT NULL)', // owner = โพสต์หรือส่วนเพิ่มที่ใช้รูปนี้ ว่าง = ยังไม่ได้ใช้
+    'CREATE INDEX IF NOT EXISTS codex_imgs_free ON codex_imgs (owner, at)'].map(s => env.ATLAS_NOTES.prepare(s))); ready = true; }
+  return env.ATLAS_NOTES;
+}
+const guard = async f => { try { return await f(); } catch (e) { if (e instanceof Err) throw e; console.error('codex d1 ' + (e && e.message)); return bad('codex_db', 503); } };
+const postOut = (user, x) => ({ id: x.id, title: x.title, th: x.th, tags: JSON.parse(x.tags), body: x.body, imgs: JSON.parse(x.imgs), links: JSON.parse(x.links), who: x.who, at: x.at, edited: x.edited, mine: x.uid === user.uid });
+const addOut = (user, x) => ({ id: x.id, ref: x.ref, body: x.body, imgs: JSON.parse(x.imgs), who: x.who, at: x.at, edited: x.edited, mine: x.uid === user.uid });
+
+export const board = (env, user) => guard(async () => {
+  const d = await db(env), [p, a] = await Promise.all([d.prepare('SELECT * FROM codex_posts WHERE gone=0 ORDER BY edited DESC').all(), d.prepare('SELECT * FROM codex_adds WHERE gone=0 ORDER BY at').all()]);
+  return { posts: p.results.map(x => postOut(user, x)), adds: a.results.map(x => addOut(user, x)) };
+});
+/** โพสต์ที่ผูกกับสถานที่นี้ ให้ Halcyon Atlas แสดงในกล่องของ DM */
+export const linked = (env, ref) => guard(async () => {
+  if (!REF.test(ref)) return [];
+  const { results } = await (await db(env)).prepare("SELECT id, title, th, tags FROM codex_posts WHERE gone=0 AND instr(links, ?) > 0 ORDER BY title").bind(`"${ref}"`).all();
+  return results.map(x => ({ id: x.id, title: x.title, th: x.th, tags: JSON.parse(x.tags) }));
+});
+
+/* ---------- ตรวจข้อมูล ---------- */
+const str = (v, max) => { const s = String(v ?? '').replace(/\r\n?/g, '\n').trim(); if (s.length > max) bad('too_long', 413); return s; };
+const line = (v, max) => str(v, max).replace(/\s+/g, ' ');
+const list = (v, max, code) => (v === undefined ? [] : Array.isArray(v) && v.length <= max ? [...new Set(v.map(String))] : bad(code));
+export function cleanTags(v) {
+  const t = list(v, 12, 'bad_tag').map(s => { const x = s.trim().replace(/\s+/g, ' '); return MAIN.find(m => m.toLowerCase() === x.toLowerCase()) || x; });
+  const out = t.filter((x, i) => t.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
+  if (!out.every(x => TAG.test(x))) bad('bad_tag'); if (!out.some(x => MAIN.includes(x))) bad('no_tag');
+  return out;
+}
+function image(v) {
+  if (/^i:[a-z0-9]{16}$/.test(v)) return v;
+  let u; try { u = new URL(v); } catch { bad('bad_img'); }
+  if (u.protocol !== 'https:' || v.length > 1000) bad('bad_img'); if (/(^|\.)discordapp\.(com|net)$/.test(u.hostname)) bad('img_discord');
+  return u.href;
+}
+/** รูปที่อัปโหลดใช้ได้เฉพาะที่ตัวเองอัปและยังไม่มีใครใช้ หรือที่อยู่ในรายการนี้อยู่แล้ว */
+async function checkImages(d, user, owner, imgs) {
+  for (const i of imgs.filter(x => x.startsWith('i:'))) { const x = await d.prepare('SELECT uid, owner FROM codex_imgs WHERE id=?').bind(i.slice(2)).first(); if (!x || !(x.owner === owner || (!x.owner && x.uid === user.uid))) bad('img_gone', 409); }
+}
+/** รูปที่เลิกใช้ถูกลบจริงหลัง 1 วัน (ตอนมีคนอัปรูปครั้งถัดไป) */
+const claim = (d, owner, imgs, now) => [d.prepare("UPDATE codex_imgs SET owner='', at=? WHERE owner=?").bind(now, owner), ...imgs.filter(x => x.startsWith('i:')).map(i => d.prepare('UPDATE codex_imgs SET owner=? WHERE id=?').bind(owner, i.slice(2)))];
+
+/* ---------- บันทึก ---------- */
+/** โพสต์ใหม่ หรือแก้โพสต์ของตัวเอง seen = เวลาแก้ล่าสุดที่หน้าเว็บเห็น */
+export const savePost = (env, user, b) => guard(async () => {
+  const v = { title: line(b.title, 100), th: line(b.th, 100), tags: cleanTags(b.tags), body: str(b.body, 12000), imgs: list(b.imgs, 6, 'many_img').map(image), links: list(b.links, 30, 'many_link') };
+  if (!v.title) bad('no_title'); if (!v.links.every(x => REF.test(x))) bad('bad_link_ref');
+  const d = await db(env), id = b.id ? (ID.test(b.id) ? b.id : bad('gone', 404)) : newId(), was = b.id ? await d.prepare('SELECT * FROM codex_posts WHERE id=? AND gone=0').bind(id).first() : null;
+  if (b.id && !was) bad('gone', 404); if (was && was.uid !== user.uid) bad('not_owner', 403); if (was && was.edited !== b.seen) bad('changed', 409);
+  v.links = v.links.filter(x => x !== 'p:' + id); await checkImages(d, user, id, v.imgs);
+  const now = Math.max(Date.now(), (was?.edited || 0) + 1), vals = [v.title, v.th, JSON.stringify(v.tags), v.body, JSON.stringify(v.imgs), JSON.stringify(v.links), user.name, now];
+  if (was) { const r = await d.prepare('UPDATE codex_posts SET title=?, th=?, tags=?, body=?, imgs=?, links=?, who=?, edited=? WHERE id=? AND edited=? AND gone=0').bind(...vals, id, was.edited).run(); if (!r.meta?.changes) bad('changed', 409); }
+  else await d.prepare('INSERT INTO codex_posts (title, th, tags, body, imgs, links, who, edited, id, uid, at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(...vals, id, user.uid, now).run();
+  await d.batch(claim(d, id, v.imgs, now));
+  return { post: postOut(user, await d.prepare('SELECT * FROM codex_posts WHERE id=?').bind(id).first()) };
+});
+/** ส่วนที่เพิ่มต่อท้ายโพสต์ของใครก็ได้ หรือข้อมูลจาก Notion แก้ได้เฉพาะคนเขียน */
+export const saveAdd = (env, user, b) => guard(async () => {
+  const body = str(b.body, 6000), imgs = list(b.imgs, 6, 'many_img').map(image); if (!body && !imgs.length) bad('no_body');
+  const d = await db(env), id = b.id ? (ID.test(b.id) ? b.id : bad('gone', 404)) : newId(), was = b.id ? await d.prepare('SELECT * FROM codex_adds WHERE id=? AND gone=0').bind(id).first() : null;
+  if (b.id && !was) bad('gone', 404); if (was && was.uid !== user.uid) bad('not_owner', 403); if (was && was.edited !== b.seen) bad('changed', 409);
+  const ref = was ? was.ref : REF.test(b.ref) ? b.ref : bad('gone', 404);
+  if (ref.startsWith('p:') && !await d.prepare('SELECT id FROM codex_posts WHERE id=? AND gone=0').bind(ref.slice(2)).first()) bad('gone', 404);
+  await checkImages(d, user, id, imgs); const now = Math.max(Date.now(), (was?.edited || 0) + 1);
+  if (was) { const r = await d.prepare('UPDATE codex_adds SET body=?, imgs=?, who=?, edited=? WHERE id=? AND edited=? AND gone=0').bind(body, JSON.stringify(imgs), user.name, now, id, was.edited).run(); if (!r.meta?.changes) bad('changed', 409); }
+  else await d.prepare('INSERT INTO codex_adds (id, ref, body, imgs, uid, who, at, edited) VALUES (?,?,?,?,?,?,?,?)').bind(id, ref, body, JSON.stringify(imgs), user.uid, user.name, now, now).run();
+  await d.batch(claim(d, id, imgs, now));
+  return { add: addOut(user, await d.prepare('SELECT * FROM codex_adds WHERE id=?').bind(id).first()) };
+});
+/** ลบและเลิกลบของตัวเอง ข้อมูลยังอยู่ใน D1 (gone=1) */
+export const drop = (env, user, b) => guard(async () => {
+  const table = b.kind === 'post' ? 'codex_posts' : b.kind === 'add' ? 'codex_adds' : bad('bad_kind'), d = await db(env), x = await d.prepare(`SELECT uid FROM ${table} WHERE id=?`).bind(String(b.id || '')).first();
+  if (!x) bad('gone', 404); if (x.uid !== user.uid) bad('not_owner', 403);
+  await d.prepare(`UPDATE ${table} SET gone=? WHERE id=?`).bind(b.undo ? 0 : 1, b.id).run(); return { ok: true };
+});
+/** รูปย่อมาจากหน้าเว็บแล้ว: big ไม่เกินราว 450 KB, small สำหรับการ์ด */
+export const upload = (env, user, b) => guard(async () => {
+  const big = String(b.big || ''), small = String(b.small || ''); if (big.length > 640000 || small.length > 120000) bad('img_big', 413); if (!PIC.test(big) || !PIC.test(small)) bad('bad_img');
+  const d = await db(env), id = newId(), now = Date.now();
+  await d.batch([d.prepare("DELETE FROM codex_imgs WHERE owner='' AND at<?").bind(now - DAY), d.prepare("INSERT INTO codex_imgs (id, big, small, uid, at, owner) VALUES (?,?,?,?,?,'')").bind(id, big, small, user.uid, now)]);
+  return { img: 'i:' + id };
+});
+export const picture = (env, id, small) => guard(async () => { const x = ID.test(id) ? await (await db(env)).prepare(`SELECT ${small ? 'small' : 'big'} AS data FROM codex_imgs WHERE id=?`).bind(id).first() : null; return x || bad('gone', 404); });
+
+/* ---------- ข้อมูลโลกจาก Notion ---------- */
+const text = p => (p?.title || p?.rich_text || []).map(t => t.plain_text).join('').trim(), pick = p => p?.select?.name || '', bare = id => String(id || '').replace(/-/g, '').toLowerCase();
+const named = s => { const m = /^(.+?)(?:\s*\((.+)\))?$/.exec(s) || []; return { title: m[1] || '', th: m[2] || '' }; };
+const facts = l => l.filter(([, v]) => v);
+export const godRow = p => { const q = p.properties; return { id: bare(p.id), ...named(text(q['ชื่อ'])), tag: 'Deity', sub: pick(q['ระดับ']), body: text(q['ดูแลเรื่อง']), facts: facts([['ประเภท', pick(q['ประเภท'])], ['ผู้ศรัทธา', text(q['ศาสนาหรือผู้ศรัทธา'])], ['สัญลักษณ์', text(q['สัญลักษณ์'])], ['Domain', (q['Domain ที่เข้ากัน']?.multi_select || []).map(x => x.name).join(', ')]]) }; };
+export const landRow = p => { const q = p.properties; return { id: bare(p.id), ...named(text(q['ชื่อ'])), tag: 'Land', sub: pick(q['ทวีป']), body: text(q['การปกครอง']), facts: facts([['ประเภท', pick(q['ประเภท'])], ['ผู้นำ', text(q['ผู้นำ'])], ['เมืองหลวง', text(q['เมืองหลวง'])], ['ความเชื่อหลัก', text(q['ความเชื่อหลัก'])], ['เศรษฐกิจ', text(q['เศรษฐกิจ'])]]) }; };
+const placeRow = p => ({ id: p.id, title: p.n, th: p.th, tag: 'Location', sub: [KINDS[p.t], p.c].filter(Boolean).join(' · '), body: p.d, facts: [], land: p.reg, w: p.w, img: p.img });
+let memo = {};
+async function rows(env, id, make) {
+  if (memo[id]?.until > Date.now()) return memo[id].list;
+  if (!id) bad('codex_access', 503);
+  const out = []; let cursor;
+  do {
+    const r = await fetch(`https://api.notion.com/v1/databases/${id}/query`, { method: 'POST', headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }) });
+    if (!r.ok) { console.error('codex notion ' + r.status + ' ' + (await r.text()).slice(0, 300)); if (memo[id]) return memo[id].list; bad([401, 403, 404].includes(r.status) ? 'codex_access' : 'busy', 503); }
+    const j = await r.json(); out.push(...j.results.map(make).filter(x => x.title)); cursor = j.has_more ? j.next_cursor : null;
+  } while (cursor);
+  memo[id] = { list: out, until: Date.now() + 6e5 }; return out;
+}
+/** แต่ละฐานพลาดแยกกัน หน้าเว็บบอกได้ว่าขาดอะไร */
+export async function setting(env) {
+  const src = [['Deity', () => rows(env, env.GOD_DB, godRow)], ['Land', () => rows(env, env.LAND_DB, landRow)], ['Location', async () => (await places(env)).map(placeRow)]];
+  const got = await Promise.allSettled(src.map(([, f]) => f()));
+  return { list: got.flatMap(x => (x.status === 'fulfilled' ? x.value : [])), missing: src.map(([k]) => k).filter((_, i) => got[i].status === 'rejected') };
+}

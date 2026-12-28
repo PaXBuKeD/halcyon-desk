@@ -12,6 +12,8 @@ ATLAS_URL = "https://paxbuked.github.io/Halcyon-Chronicle-Atlas/" # ล็อก
 DM_URL = "https://paxbuked.github.io/halcyon-dmtools/" # ล็อกอินจากเว็บ DM แล้วกลับไปที่นี่
 HUB_URL = "https://paxbuked.github.io/halcyon/" # ล็อกอินจากหน้ารวมเว็บแล้วกลับไปที่นี่
 ATLAS_DB = "42a924cae7f881b39468ea74cc46510e" # เมืองและสถานที่ใน Notion ต้องเชื่อมกับ integration เดียวกับทะเบียน
+GOD_DB = "429924cae7f881728db2f26afced3514" # ทะเบียนเทพ ให้สมุดบันทึก DM อ่าน ต้องเชื่อมกับ integration เดียวกับทะเบียน
+LAND_DB = "42a924cae7f881619737e7438e0770a3" # ดินแดนและอารยธรรม ให้สมุดบันทึก DM อ่าน ต้องเชื่อมกับ integration เดียวกับทะเบียน
 CALENDAR_SHEET = "1BPrJphHEnX0n1ouGosa5Q1yJ3VEuNN4eEGzZClZx9SE" # ปฏิทินวันว่าง DM ต้องแชร์ให้บัญชีบอทเป็น Editor
 GUILD_ID = "1544425759861375116"
 DISCORD_CLIENT_ID = "1580537067199537214"
@@ -28,7 +30,7 @@ CARD_LINKS = "on"
 [triggers]
 crons = ["*/10 * * * *"]
 
-# โน้ตลับของ DM และประวัติการแก้ของ Halcyon Atlas (ตาราง atlas_notes, atlas_log) ใช้ฐาน D1 เดียวกับ Halcyon Bastion
+# โน้ตลับของ DM และประวัติการแก้ของ Halcyon Atlas (ตาราง atlas_notes, atlas_log) และสมุดบันทึก DM (ตาราง codex_) ใช้ฐาน D1 เดียวกับ Halcyon Bastion
 [[d1_databases]]
 binding = "ATLAS_NOTES"
 database_name = "halcyon-bastion"

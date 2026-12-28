@@ -13,6 +13,7 @@ import * as RB from './rebuild.js';
 import * as UP from './upgrade.js';
 import * as AT from './atlas.js';
 import * as CAL from './calendar.js';
+import * as CX from './codex.js';
 import { updateCard, newPost } from './card.js';
 import { rebuildText } from '../js/rebuildtext.js';
 import { tradePlan, tradeText, stamp, plain } from '../js/trade.js';
@@ -241,6 +242,7 @@ async function setup(env) {
     atlas: await one(async () => `${(await AT.places(env, true)).length} แห่ง`),
     atlasNotes: await one(async () => { await AT.dmInfo(env, { uid: '' }, 's:check'); return 'ใช้ได้'; }),
     calendar: await one(() => CAL.check(env)),
+    codex: await one(async () => { const { missing } = await CX.setting(env); if (missing.length) bad('codex_access'); return `${(await CX.board(env, { uid: '' })).posts.length} โพสต์`; }),
   };
 }
 /** ทดสอบเขียนกับไฟล์สำเนา: DT +1 อ่านกลับ แล้วคืนค่าเดิม */
@@ -266,7 +268,9 @@ async function route(req, env, u, user) {
   if (!user) bad('login', 401);
   if (p[0] === 'calendar' && !user.dm) bad('forbidden', 403);
   if (p[0] === 'atlas' && !user.dm) bad('forbidden', 403);
-  if (req.method === 'GET' && p[0] === 'atlas' && p[1] === 'dm') return AT.dmInfo(env, user, u.searchParams.get('key') || '');
+  if (req.method === 'GET' && p[0] === 'atlas' && p[1] === 'dm') { const key = u.searchParams.get('key') || '', x = await AT.dmInfo(env, user, key); let posts = []; try { posts = await CX.linked(env, 'n:' + key); } catch { /* โน้ตของแผนที่ยังต้องอ่านได้ */ } return { ...x, posts }; }
+  if (p[0] === 'codex' && !user.dm) bad('forbidden', 403); // สมุดบันทึก DM: ผู้เล่นอ่านไม่ได้ทุกส่วน รวมรูป
+  if (req.method === 'GET' && p[0] === 'codex') return !p[1] ? CX.board(env, user) : p[1] === 'setting' ? CX.setting(env) : p[1] === 'image' ? CX.picture(env, p[2] || '', u.searchParams.has('small')) : bad('not_found', 404);
   if (req.method === 'GET' && p[0] === 'chars' && !p[1]) { const rows = await registry(env); return { list: rows.filter(r => r.thread).map(r => pub(r, user, rows)) }; }
   if (req.method === 'GET' && p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && !p[2]) return character(env, user, p[1], u.searchParams.has('fresh'));
   if (req.method === 'GET' && p[0] === 'setup') return user.dm ? setup(env) : bad('forbidden', 403);
@@ -281,6 +285,7 @@ async function route(req, env, u, user) {
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
     if (p[0] === 'atlas') return p[1] === 'save' ? AT.savePlace(env, user, b) : p[1] === 'drop' ? AT.dropPlace(env, user, b) : bad('not_found', 404);
     if (p[0] === 'calendar' && !p[1]) return CAL.change(env, b);
+    if (p[0] === 'codex') return p[1] === 'post' ? CX.savePost(env, user, b) : p[1] === 'add' ? CX.saveAdd(env, user, b) : p[1] === 'drop' ? CX.drop(env, user, b) : p[1] === 'image' ? CX.upload(env, user, b) : bad('not_found', 404);
     if (up) return upgrade(env, user, p[0], p[1], b);
     if (one) return rebuildAct(env, user, p[0], p[1], b);
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
