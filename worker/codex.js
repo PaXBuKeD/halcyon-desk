@@ -17,6 +17,7 @@ async function db(env) {
     'CREATE TABLE IF NOT EXISTS codex_posts (id TEXT PRIMARY KEY, title TEXT NOT NULL, th TEXT NOT NULL, tags TEXT NOT NULL, body TEXT NOT NULL, imgs TEXT NOT NULL, links TEXT NOT NULL, uid TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, edited INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)',
     'CREATE TABLE IF NOT EXISTS codex_adds (id TEXT PRIMARY KEY, ref TEXT NOT NULL, body TEXT NOT NULL, imgs TEXT NOT NULL, uid TEXT NOT NULL, who TEXT NOT NULL, at INTEGER NOT NULL, edited INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)',
     'CREATE TABLE IF NOT EXISTS codex_imgs (id TEXT PRIMARY KEY, big TEXT NOT NULL, small TEXT NOT NULL, uid TEXT NOT NULL, at INTEGER NOT NULL, owner TEXT NOT NULL)', // owner = โพสต์หรือส่วนเพิ่มที่ใช้รูปนี้ ว่าง = ยังไม่ได้ใช้
+    'CREATE TABLE IF NOT EXISTS codex_world (id TEXT PRIMARY KEY, ver TEXT NOT NULL, src TEXT NOT NULL, big TEXT NOT NULL, small TEXT NOT NULL)', // ภาพย่อของหน้าใน Notion ver = เวลาแก้หน้าล่าสุดตอนที่ตรวจ, src ว่าง = หน้านั้นไม่มีภาพ
     'CREATE INDEX IF NOT EXISTS codex_imgs_free ON codex_imgs (owner, at)'].map(s => env.ATLAS_NOTES.prepare(s))); ready = true; }
   return env.ATLAS_NOTES;
 }
@@ -104,24 +105,53 @@ export const picture = (env, id, small) => guard(async () => { const x = ID.test
 const text = p => (p?.title || p?.rich_text || []).map(t => t.plain_text).join('').trim(), pick = p => p?.select?.name || '', bare = id => String(id || '').replace(/-/g, '').toLowerCase();
 const named = s => { const m = /^(.+?)(?:\s*\((.+)\))?$/.exec(s) || []; return { title: m[1] || '', th: m[2] || '' }; };
 const facts = l => l.filter(([, v]) => v);
-export const godRow = p => { const q = p.properties; return { id: bare(p.id), ...named(text(q['ชื่อ'])), tag: 'Deity', sub: pick(q['ระดับ']), body: text(q['ดูแลเรื่อง']), facts: facts([['ประเภท', pick(q['ประเภท'])], ['ผู้ศรัทธา', text(q['ศาสนาหรือผู้ศรัทธา'])], ['สัญลักษณ์', text(q['สัญลักษณ์'])], ['Domain', (q['Domain ที่เข้ากัน']?.multi_select || []).map(x => x.name).join(', ')]]) }; };
-export const landRow = p => { const q = p.properties; return { id: bare(p.id), ...named(text(q['ชื่อ'])), tag: 'Land', sub: pick(q['ทวีป']), body: text(q['การปกครอง']), facts: facts([['ประเภท', pick(q['ประเภท'])], ['ผู้นำ', text(q['ผู้นำ'])], ['เมืองหลวง', text(q['เมืองหลวง'])], ['ความเชื่อหลัก', text(q['ความเชื่อหลัก'])], ['เศรษฐกิจ', text(q['เศรษฐกิจ'])]]) }; };
+export const godRow = p => { const q = p.properties; return { id: bare(p.id), ver: p.last_edited_time || '', ...named(text(q['ชื่อ'])), tag: 'Deity', sub: pick(q['ระดับ']), body: text(q['ดูแลเรื่อง']), facts: facts([['ประเภท', pick(q['ประเภท'])], ['ผู้ศรัทธา', text(q['ศาสนาหรือผู้ศรัทธา'])], ['สัญลักษณ์', text(q['สัญลักษณ์'])], ['Domain', (q['Domain ที่เข้ากัน']?.multi_select || []).map(x => x.name).join(', ')]]) }; };
+export const landRow = p => { const q = p.properties; return { id: bare(p.id), ver: p.last_edited_time || '', ...named(text(q['ชื่อ'])), tag: 'Land', sub: pick(q['ทวีป']), body: text(q['การปกครอง']), facts: facts([['ประเภท', pick(q['ประเภท'])], ['ผู้นำ', text(q['ผู้นำ'])], ['เมืองหลวง', text(q['เมืองหลวง'])], ['ความเชื่อหลัก', text(q['ความเชื่อหลัก'])], ['เศรษฐกิจ', text(q['เศรษฐกิจ'])]]) }; };
 const placeRow = p => ({ id: p.id, title: p.n, th: p.th, tag: 'Location', sub: [KINDS[p.t], p.c].filter(Boolean).join(' · '), body: p.d, facts: [], land: p.reg, w: p.w, img: p.img });
 let memo = {};
+const notion = env => ({ Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' });
 async function rows(env, id, make) {
   if (memo[id]?.until > Date.now()) return memo[id].list;
   if (!id) bad('codex_access', 503);
   const out = []; let cursor;
   do {
-    const r = await fetch(`https://api.notion.com/v1/databases/${id}/query`, { method: 'POST', headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }) });
+    const r = await fetch(`https://api.notion.com/v1/databases/${id}/query`, { method: 'POST', headers: notion(env), body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }) });
     if (!r.ok) { console.error('codex notion ' + r.status + ' ' + (await r.text()).slice(0, 300)); if (memo[id]) return memo[id].list; bad([401, 403, 404].includes(r.status) ? 'codex_access' : 'busy', 503); }
     const j = await r.json(); out.push(...j.results.map(make).filter(x => x.title)); cursor = j.has_more ? j.next_cursor : null;
   } while (cursor);
   memo[id] = { list: out, until: Date.now() + 6e5 }; return out;
 }
-/** แต่ละฐานพลาดแยกกัน หน้าเว็บบอกได้ว่าขาดอะไร */
+/** แต่ละฐานพลาดแยกกัน หน้าเว็บบอกได้ว่าขาดอะไร / เทพและดินแดน: img = "w:<รหัสหน้า>", old = ภาพที่เก็บไว้ต้องตรวจกับ Notion ใหม่ */
 export async function setting(env) {
   const src = [['Deity', () => rows(env, env.GOD_DB, godRow)], ['Land', () => rows(env, env.LAND_DB, landRow)], ['Location', async () => (await places(env)).map(placeRow)]];
-  const got = await Promise.allSettled(src.map(([, f]) => f()));
-  return { list: got.flatMap(x => (x.status === 'fulfilled' ? x.value : [])), missing: src.map(([k]) => k).filter((_, i) => got[i].status === 'rejected') };
+  const [kept, ...got] = await Promise.allSettled([guard(async () => (await (await db(env)).prepare("SELECT id, ver, src<>'' AS has FROM codex_world").all()).results), ...src.map(([, f]) => f())]);
+  const have = new Map(kept.status === 'fulfilled' ? kept.value.map(x => [x.id, x]) : []);
+  const art = ({ ver, ...x }) => { const h = have.get(x.id), old = h?.ver !== ver; return kept.status === 'fulfilled' && (h?.has || old) ? { ...x, img: 'w:' + x.id, ...(old ? { old } : {}) } : x; };
+  return { list: got.flatMap((x, i) => (x.status !== 'fulfilled' ? [] : i < 2 ? x.value.map(art) : x.value)), missing: src.map(([k]) => k).filter((_, i) => got[i].status === 'rejected') };
 }
+
+/* ---------- ภาพในหน้าเทพและดินแดน ----------
+   ลิงก์รูปของ Notion หมดอายุใน 1 ชั่วโมงและไฟล์ใหญ่ หน้าเว็บจึงย่อแล้วเก็บสำเนาไว้ใน codex_world ครั้งเดียว ใช้ร่วมกันทุกคน
+   เมื่อหน้าใน Notion ถูกแก้ หน้าเว็บตรวจใหม่เอง */
+const worldRow = async (env, id) => (await Promise.all([rows(env, env.GOD_DB, godRow), rows(env, env.LAND_DB, landRow)])).flat().find(x => x.id === id) || bad('gone', 404);
+/** ภาพแรกในเนื้อหน้า src คงเดิมตราบที่ยังเป็นไฟล์เดิม (ตัดส่วนที่หมดอายุออก) */
+async function firstImage(env, id) {
+  const r = await fetch(`https://api.notion.com/v1/blocks/${id}/children?page_size=50`, { headers: notion(env) });
+  if (!r.ok) { console.error('codex notion blocks ' + r.status); bad('busy', 503); }
+  const m = (await r.json()).results.find(b => b.type === 'image')?.image, url = m?.file?.url || m?.external?.url || '';
+  return url.startsWith('https://') ? { url, src: m.file ? url.split('?')[0] : url } : null;
+}
+export const worldPicture = (env, id, small) => guard(async () => (await (await db(env)).prepare(`SELECT ${small ? 'small' : 'big'} AS data FROM codex_world WHERE id=? AND src<>''`).bind(id).first()) || bad('gone', 404));
+/** ตรวจว่าภาพเปลี่ยนไหม ถ้าเปลี่ยนส่งไฟล์จริงให้หน้าเว็บย่อ ถ้าไม่เปลี่ยนตอบ { same } */
+export const worldSource = (env, id) => guard(async () => {
+  const { ver } = await worldRow(env, id), m = await firstImage(env, id), d = await db(env), was = await d.prepare('SELECT src FROM codex_world WHERE id=?').bind(id).first();
+  if (!m) { await d.prepare("INSERT OR REPLACE INTO codex_world (id, ver, src, big, small) VALUES (?,?,'','','')").bind(id, ver).run(); return { same: true, none: true }; }
+  if (was?.src === m.src) { await d.prepare('UPDATE codex_world SET ver=? WHERE id=?').bind(ver, id).run(); return { same: true }; }
+  const f = await fetch(m.url); if (!f.ok || !/^image\//.test(f.headers.get('Content-Type') || 'image/')) bad('busy', 503);
+  return new Response(f.body, { headers: { 'Content-Type': f.headers.get('Content-Type') || 'image/png', 'X-Content-Type-Options': 'nosniff' } });
+});
+export const saveWorld = (env, b) => guard(async () => {
+  const id = String(b.id || ''), big = String(b.big || ''), small = String(b.small || ''); if (big.length > 640000 || small.length > 120000) bad('img_big', 413); if (!PIC.test(big) || !PIC.test(small)) bad('bad_img');
+  const { ver } = await worldRow(env, id), m = await firstImage(env, id) || bad('gone', 404);
+  await (await db(env)).prepare('INSERT OR REPLACE INTO codex_world (id, ver, src, big, small) VALUES (?,?,?,?,?)').bind(id, ver, m.src, big, small).run(); return { ok: true };
+});

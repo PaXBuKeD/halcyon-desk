@@ -270,7 +270,7 @@ async function route(req, env, u, user) {
   if (p[0] === 'atlas' && !user.dm) bad('forbidden', 403);
   if (req.method === 'GET' && p[0] === 'atlas' && p[1] === 'dm') { const key = u.searchParams.get('key') || '', x = await AT.dmInfo(env, user, key); let posts = []; try { posts = await CX.linked(env, 'n:' + key); } catch { /* โน้ตของแผนที่ยังต้องอ่านได้ */ } return { ...x, posts }; }
   if (p[0] === 'codex' && !user.dm) bad('forbidden', 403); // สมุดบันทึก DM: ผู้เล่นอ่านไม่ได้ทุกส่วน รวมรูป
-  if (req.method === 'GET' && p[0] === 'codex') return !p[1] ? CX.board(env, user) : p[1] === 'setting' ? CX.setting(env) : p[1] === 'image' ? CX.picture(env, p[2] || '', u.searchParams.has('small')) : bad('not_found', 404);
+  if (req.method === 'GET' && p[0] === 'codex') return !p[1] ? CX.board(env, user) : p[1] === 'setting' ? CX.setting(env) : p[1] === 'image' ? CX.picture(env, p[2] || '', u.searchParams.has('small')) : p[1] === 'world' ? (p[3] === 'source' ? CX.worldSource(env, p[2] || '') : CX.worldPicture(env, p[2] || '', u.searchParams.has('small'))) : bad('not_found', 404);
   if (req.method === 'GET' && p[0] === 'chars' && !p[1]) { const rows = await registry(env); return { list: rows.filter(r => r.thread).map(r => pub(r, user, rows)) }; }
   if (req.method === 'GET' && p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && !p[2]) return character(env, user, p[1], u.searchParams.has('fresh'));
   if (req.method === 'GET' && p[0] === 'setup') return user.dm ? setup(env) : bad('forbidden', 403);
@@ -285,7 +285,7 @@ async function route(req, env, u, user) {
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
     if (p[0] === 'atlas') return p[1] === 'save' ? AT.savePlace(env, user, b) : p[1] === 'drop' ? AT.dropPlace(env, user, b) : bad('not_found', 404);
     if (p[0] === 'calendar' && !p[1]) return CAL.change(env, b);
-    if (p[0] === 'codex') return p[1] === 'post' ? CX.savePost(env, user, b) : p[1] === 'add' ? CX.saveAdd(env, user, b) : p[1] === 'drop' ? CX.drop(env, user, b) : p[1] === 'image' ? CX.upload(env, user, b) : bad('not_found', 404);
+    if (p[0] === 'codex') return p[1] === 'post' ? CX.savePost(env, user, b) : p[1] === 'add' ? CX.saveAdd(env, user, b) : p[1] === 'drop' ? CX.drop(env, user, b) : p[1] === 'image' ? CX.upload(env, user, b) : p[1] === 'world' ? CX.saveWorld(env, b) : bad('not_found', 404);
     if (up) return upgrade(env, user, p[0], p[1], b);
     if (one) return rebuildAct(env, user, p[0], p[1], b);
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
@@ -309,7 +309,9 @@ async function handle(req, env) {
   const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
   try {
     const a = /^Bearer (.+)$/.exec(req.headers.get('Authorization') || '');
-    return json(await route(req, env, u, a ? await verify(a[1], env.SESSION_SECRET, 'session') : null));
+    const o = await route(req, env, u, a ? await verify(a[1], env.SESSION_SECRET, 'session') : null);
+    if (!(o instanceof Response)) return json(o);
+    const h = new Headers(o.headers); for (const [k, v] of Object.entries({ ...cors, 'Cache-Control': 'no-store' })) h.set(k, v); return new Response(o.body, { status: o.status, headers: h }); // ไฟล์รูปของสมุดบันทึก DM
   } catch (e) {
     if (e instanceof Err) return json({ error: e.code, ...(e.more || {}) }, e.status);
     console.error(e && e.stack); return json({ error: 'server' }, 500);
