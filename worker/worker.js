@@ -268,7 +268,7 @@ async function route(req, env, u, user) {
   if (!user) bad('login', 401);
   if (p[0] === 'calendar' && !user.dm) bad('forbidden', 403);
   if (p[0] === 'atlas' && !user.dm) bad('forbidden', 403);
-  if (req.method === 'GET' && p[0] === 'atlas' && p[1] === 'dm') { const key = u.searchParams.get('key') || '', x = await AT.dmInfo(env, user, key); let posts = []; try { posts = await CX.linked(env, 'n:' + key); } catch { /* โน้ตของแผนที่ยังต้องอ่านได้ */ } return { ...x, posts }; }
+  if (req.method === 'GET' && p[0] === 'atlas' && p[1] === 'dm') { const key = u.searchParams.get('key') || '', x = await AT.dmInfo(env, user, key); let book; try { book = await CX.linked(env, key); } catch { book = { posts: [], adds: [], bookError: true }; } return { ...x, ...book }; } // โน้ตของ DM บนแผนที่มาจากสมุดบันทึก DM
   if (p[0] === 'codex' && !user.dm) bad('forbidden', 403); // สมุดบันทึก DM: ผู้เล่นอ่านไม่ได้ทุกส่วน รวมรูป
   if (req.method === 'GET' && p[0] === 'codex') return !p[1] ? CX.board(env, user) : p[1] === 'setting' ? CX.setting(env) : p[1] === 'image' ? CX.picture(env, p[2] || '', u.searchParams.has('small')) : p[1] === 'world' ? (p[3] === 'source' ? CX.worldSource(env, p[2] || '') : CX.worldPicture(env, p[2] || '', u.searchParams.has('small'))) : bad('not_found', 404);
   if (req.method === 'GET' && p[0] === 'chars' && !p[1]) { const rows = await registry(env); return { list: rows.filter(r => r.thread).map(r => pub(r, user, rows)) }; }

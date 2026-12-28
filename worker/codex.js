@@ -1,11 +1,12 @@
 // สมุดบันทึก DM (เว็บ halcyon-dmtools/notes/): โพสต์ ส่วนที่ DM คนอื่นเพิ่ม และรูป อยู่ใน D1 ทั้งหมด (binding ATLAS_NOTES)
 // ห้ามเขียนลง Notion เพราะผู้เล่นเปิดอ่านได้ / ทุกคำสั่งตรวจ role DM ใน worker.js ก่อนมาถึงไฟล์นี้
-// ข้อมูลโลกจาก Notion (เทพ ดินแดน สถานที่) อ่านอย่างเดียว / ref = "p:<รหัสโพสต์>" หรือ "n:<รหัสหน้า Notion>"
+// ข้อมูลโลกจาก Notion (เทพ ดินแดน สถานที่) อ่านอย่างเดียว / ref = "p:<รหัสโพสต์>", "n:<รหัสหน้า Notion>" หรือ "s:<ชื่อในลิงก์ของ Atlas>" (หมุดที่ยังไม่มีแถวใน Notion)
 import { Err, bad } from './err.js';
 import { places, KINDS } from './atlas.js';
 
 const MAIN = ['NPC', 'Faction', 'Organization', 'Location', 'Item', 'Creature', 'Event', 'Lore', 'Session'];
-const DAY = 864e5, ID = /^[a-z0-9]{16}$/, REF = /^(p:[a-z0-9]{16}|n:[0-9a-f]{32})$/, TAG = /^[A-Za-z0-9][A-Za-z0-9 '&-]{0,29}$/, PIC = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
+const DAY = 864e5, ID = /^[a-z0-9]{16}$/, REF = /^(p:[a-z0-9]{16}|n:[0-9a-f]{32}|s:[a-z0-9-]{2,90})$/, TAG = /^[A-Za-z0-9][A-Za-z0-9 '&-]{0,29}$/, PIC = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
+const slug = n => n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); // ต้องตรงกับ slug ใน js/app.js ของ Atlas
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => (b % 36).toString(36)).join('');
 
 /* ---------- D1 ---------- */
@@ -29,11 +30,14 @@ export const board = (env, user) => guard(async () => {
   const d = await db(env), [p, a] = await Promise.all([d.prepare('SELECT * FROM codex_posts WHERE gone=0 ORDER BY edited DESC').all(), d.prepare('SELECT * FROM codex_adds WHERE gone=0 ORDER BY at').all()]);
   return { posts: p.results.map(x => postOut(user, x)), adds: a.results.map(x => addOut(user, x)) };
 });
-/** โพสต์ที่ผูกกับสถานที่นี้ ให้ Halcyon Atlas แสดงในกล่องของ DM */
-export const linked = (env, ref) => guard(async () => {
-  if (!REF.test(ref)) return [];
-  const { results } = await (await db(env)).prepare("SELECT id, title, th, tags FROM codex_posts WHERE gone=0 AND instr(links, ?) > 0 ORDER BY title").bind(`"${ref}"`).all();
-  return results.map(x => ({ id: x.id, title: x.title, th: x.th, tags: JSON.parse(x.tags) }));
+/** โพสต์ที่เชื่อมกับสถานที่นี้ และส่วนที่ DM เขียนต่อท้ายสถานที่นี้ ให้ Halcyon Atlas แสดงเป็นโน้ตของ DM / key = รหัสหน้า Notion หรือ "s:…" */
+export const linked = (env, key) => guard(async () => {
+  const refs = [key.startsWith('s:') ? key : 'n:' + key]; if (!REF.test(refs[0])) return { posts: [], adds: [] };
+  if (!key.startsWith('s:')) { const x = (await places(env).catch(() => [])).find(y => y.id === key), s = x && 's:' + slug(x.n); if (s && REF.test(s)) refs.push(s); } // เขียนไว้ตั้งแต่ยังเป็นหมุดที่ไม่มีแถว
+  const d = await db(env), two = [refs[0], refs[1] || refs[0]];
+  const [p, a] = await Promise.all([d.prepare('SELECT * FROM codex_posts WHERE gone=0 AND (instr(links, ?) > 0 OR instr(links, ?) > 0) ORDER BY title').bind(...two.map(x => `"${x}"`)).all(), d.prepare('SELECT * FROM codex_adds WHERE gone=0 AND ref IN (?,?) ORDER BY at').bind(...two).all()]);
+  const pics = x => JSON.parse(x.imgs).length;
+  return { posts: p.results.map(x => ({ id: x.id, title: x.title, th: x.th, tags: JSON.parse(x.tags), body: x.body, pics: pics(x), who: x.who, edited: x.edited })), adds: a.results.map(x => ({ id: x.id, body: x.body, pics: pics(x), who: x.who, at: x.at, edited: x.edited })) };
 });
 
 /* ---------- ตรวจข้อมูล ---------- */
