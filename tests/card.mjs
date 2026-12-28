@@ -47,9 +47,14 @@ if (process.argv.includes('--serve')) { sheets[ID('r')] = { tab: 'v2.1', C6: 'Bo
   });
   await t('ดูตัวอย่างไม่แก้อะไร อัปเดตแล้วเปลี่ยนลิงก์เก่า คงบรรทัดเดิมและภาพเดิม', async () => {
     let r = await card(U(1), { look: true }); assert.equal(r.embed.title, 'Maren'); assert.equal(r.embed.image.url, 'https://cdn.test/a/old.png?ex=1'); assert.equal(patches.length, 0);
-    r = await card(U(1), {}); assert(r.ok && r.saved); const p = patches.at(-1), c = p.content; assert(c.startsWith(`**Player:** <@${U(1)}>\n📜 [อัปเดตการ์ดจาก Sheet](<${env.SITE_URL}#/c/${T(1)}/card>)\n🛠️ `)); assert(!c.includes('card.html')); assert(!('attachments' in p)); assert.equal(p.embeds[0].image.url, 'attachment://old.png');
+    r = await card(U(1), {}); assert(r.ok && r.saved); const p = patches.at(-1), c = p.content; assert(c.startsWith(`**Player:** <@${U(1)}>\n✏️ [**แก้ไขหัวโพสต์และลิงก์ Sheet**](<${env.SITE_URL}#/c/${T(1)}/card>) ใช้เมื่อ `)); assert.equal(c.split('\n').length, 4); assert(!c.includes('card.html')); assert(!('attachments' in p)); assert.equal(p.embeds[0].image.url, 'attachment://old.png');
     await card(U(1), {}); assert.equal(patches.at(-1).content, c);
     const { cardLine, withLink } = await import('../worker/discord.js'); assert.equal(withLink(env, T(1), c, 'GSheet 2.1'), c); assert(c.endsWith(cardLine(env, T(1), 'GSheet 2.1')));
+  });
+  await t('รอบตรวจการ์ด: เปลี่ยนชื่อลิงก์เดิมทุกแบบ บรรทัดอื่นคงเดิม ทำซ้ำไม่แก้อีก และไม่เพิ่มให้การ์ดที่ไม่มีลิงก์', async () => {
+    const { linkCard, relabel, editLine } = await import('../worker/discord.js'), m = msgs[T(1)], keep = m.content, e = editLine(env, T(1)), P = `${env.SITE_URL}#/c/${T(1)}/card`;
+    for (const old of [`🖼️ [อัปเดตการ์ดจาก Sheet](<${OLD}?s=x&t=${T(1)}>)`, `📜 [อัปเดตการ์ดจาก Sheet](<${P}>)`, `🔄 [อัปเดตการ์ดจาก Sheet](<${P}>)`, `[ชื่ออื่น](<${P}>)`]) { m.content = `**Player:** <@${U(1)}>\n${old}\nบรรทัดของผู้เล่น [ลิงก์](<https://x.test/card>)`; assert.equal(await linkCard(env, T(1), false, 'GSheet 2.1'), 'added'); assert.deepEqual(m.content.split('\n').slice(0, 3), [`**Player:** <@${U(1)}>`, e, 'บรรทัดของผู้เล่น [ลิงก์](<https://x.test/card>)'], old); assert.equal(await linkCard(env, T(1), false, 'GSheet 2.1'), 'same'); }
+    assert.equal(relabel(env, T(1), 'ไม่มีลิงก์'), 'ไม่มีลิงก์'); assert.equal(relabel(env, T(1), `x [a](<${env.SITE_URL}#/c/${T(2)}/card>)`), `x [a](<${env.SITE_URL}#/c/${T(2)}/card>)`); m.content = keep;
   });
   await t('ย้าย Sheet: ภาพแนบใหม่ ทะเบียนเปลี่ยนตาม', async () => { const r = await card(U(1), { link: L('n') }); assert(r.saved); const p = patches.at(-1); assert.equal(p.file, 'card.png'); assert.equal(p.embeds[0].image.url, 'attachment://card.png'); assert.equal(reg[0].properties['ลิงก์ Sheet'].url, L('n')); assert.equal(reg[0].properties['Class / Level'].rich_text[0].plain_text, 'Wizard 5 / Rogue 1'); await card(U(1), { link: L('a'), img: 'https://img.test/page' }); assert.equal(patches.at(-1).embeds[0].image.url, 'https://img.test/page'); assert.deepEqual(patches.at(-1).attachments, []); });
   await t('เปิดโพสต์: เฉพาะ DM เดาเจ้าของจากคนที่สร้าง Sheet และไม่เปิดซ้ำ', async () => {

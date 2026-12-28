@@ -42,14 +42,20 @@ export async function starter(env, thread, init) {
 }
 /** ใส่ลิงก์ในการ์ด: มีอยู่แล้ว = ไม่แก้ / dry = ดูอย่างเดียว */
 export async function linkCard(env, thread, dry, type) {
-  const m = await starter(env, thread), content = withLink(env, thread, m.content, type); if (content === (m.content || '').trim()) return 'same';
+  const m = await starter(env, thread), content = withLink(env, thread, relabel(env, thread, m.content), type); if (content === (m.content || '').trim()) return 'same';
   if (content.length > 2000) bad('card_long', 409); if (dry) return { from: m.content, to: content, embeds: (m.embeds || []).length, files: (m.attachments || []).length };
   const n = await starter(env, thread, { method: 'PATCH', body: { content, allowed_mentions: { parse: [] } } }); return (n.attachments || []).length === (m.attachments || []).length && (n.embeds || []).length === (m.embeds || []).length ? 'added' : 'check';
 }
-/** ข้อความเหนือการ์ด: ลิงก์อัปเดตการ์ด (แทนลิงก์หน้าเก่า card.html) และลิงก์ Halcyon Desk บรรทัดอื่นคงเดิม */
+/** บรรทัดลิงก์แก้หัวโพสต์ ชื่อเดิม "อัปเดตการ์ดจาก Sheet" ผู้เล่นงงว่ามีไว้ทำอะไร จึงบอกด้วยว่าใช้ตอนไหน */
+export const editLine = (env, thread) => `✏️ [**แก้ไขหัวโพสต์และลิงก์ Sheet**](<${PAGE(env)}${thread}/card>) ใช้เมื่อ Level หรือภาพเปลี่ยน หรือย้ายไป Sheet ใหม่`;
+/** เปลี่ยนบรรทัดเดิม (รวมลิงก์หน้าเก่า card.html) เป็นชื่อปัจจุบัน ไม่มีบรรทัดนี้อยู่ = ไม่เพิ่ม ถ้ามีข้อความอื่นปนในบรรทัด แก้เฉพาะลิงก์ */
+export function relabel(env, thread, content) {
+  const link = new RegExp(String.raw`(\S+ )?\[[^\]\n]*\]\(<(?:https:\/\/[^\s<>()]*\/card\.html\?[^\s<>()]*|${PAGE(env).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${thread}\/card)>\)( ใช้เมื่อ Level [^\n]*)?`, 'g');
+  return String(content || '').replace(link, () => editLine(env, thread));
+}
+/** ข้อความเหนือการ์ด: ลิงก์แก้หัวโพสต์ และลิงก์ Halcyon Desk บรรทัดอื่นคงเดิม */
 export function cardText(env, thread, content, type) {
-  const to = `${PAGE(env)}${thread}/card`; let t = String(content || '').replace(/https:\/\/[^\s<>()]*\/card\.html\?[^\s<>()]*/g, to);
-  if (!t.includes(to)) t = t.trim() + `\n🔄 [อัปเดตการ์ดจาก Sheet](<${to}>)`;
+  let t = relabel(env, thread, content); if (!t.includes(editLine(env, thread))) t = t.trim() + '\n' + editLine(env, thread);
   return withLink(env, thread, t, type);
 }
 /** เปิดโพสต์ใหม่ใน forum ตัวละคร คืน ID ของ thread / ไม่ได้คำตอบ = อาจเปิดไปแล้ว ห้ามส่งซ้ำเอง */
