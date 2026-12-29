@@ -1,7 +1,7 @@
 // NPC และองค์กรที่เขียนอยู่ในเนื้อหน้า Notion (ไม่มีฐานข้อมูลของตัวเอง) สำหรับสมุดบันทึก DM / อ่านอย่างเดียว ข้อความมาจาก Notion ทั้งหมด ในไฟล์นี้มีแค่ชื่อ
 // 1) ดินแดน: รายการในหัวข้อ "กลุ่มอำนาจ" ขึ้นเองทุกชื่อ เพิ่มใน Notion แล้วขึ้นตาม  2) หน้าอื่นเขียนไม่เป็นรูปแบบเดียวกัน จึงระบุชื่อไว้ใน LIST
 export const PAGES = { W02_1: '429924cae7f881e0bac7d1553071d9f7', W02_2: '429924cae7f881cc83a0cfb0ea2beb7b', W02_4: '429924cae7f88154ab7efdef51d266a2', W04: '429924cae7f8814ca13bd2264615de6e', W05: '654924cae7f88272ac4081c37bff4474', W07: '429924cae7f881ea8de3e90992eafeb7' };
-export const REV = 'r1 '; // เพิ่มเลขเมื่อแก้ LIST หรือวิธีตัดข้อความ ไม่อย่างนั้นเว็บยังใช้รายการที่ประกอบไว้เดิม
+export const REV = 'r2 '; // เพิ่มเลขเมื่อแก้ LIST หรือวิธีตัดข้อความ ไม่อย่างนั้นเว็บยังใช้รายการที่ประกอบไว้เดิม
 const L = s => '42a924cae7f8' + s, AUTO = L('8133831ff4605e948d32'), { W02_1, W02_2, W02_4, W04, W05, W07 } = PAGES;
 const VAL = L('8163a1c3c75e2db04387'), PEL = L('81d8928fd83ed2b9fb3a'), SKA = L('810185e3cc8e6a32fd94'), ZHO = L('81cc8c20cd1619cd4232'), HAN = L('81d7ad52d5c8e81153c9'), MED = L('81389c12cbf3a0761a51'), KHE = L('815eabfcc52e00a4a92a'), ALZ = L('81d29af1ebbd22288e7e'), XIU = L('814c9729fa4c50371dcf'), NOV = L('81b9bdb1daa6227e7ca8');
 const N = 'NPC', F = 'Faction', O = 'Organization';
@@ -17,10 +17,10 @@ const LIST = [
   ['federal-government', 'รัฐบาลกลาง', '', F, [W05, W07], AUTO], ['trade-bloc', 'กลุ่มการค้าและบริษัทใหญ่', '', F, [W05], AUTO], ['underworld', 'องค์กรใต้ดิน', '', F, [W05], AUTO], ['religious-bloc', 'กลุ่มศาสนา', '', F, [W05], AUTO],
   ['council-of-governors', 'The Council of Governors', 'สภาผู้ว่าการ', O, [W04, W05], NOV, ['Council of Governors', 'สภาผู้ว่าการ']], ['peoples-assembly', "The People's Assembly", 'สภาราษฎร', O, [W04, W05], NOV, ["People's Assembly", 'สภาราษฎร']], ['the-high-bench', 'The High Bench', 'ศาลสูง', O, [W04, W05], NOV, ['High Bench', 'ศาลสูง']],
   ['cult-of-yig', 'ลัทธิอสรพิษแห่ง Yig', '', F, [W02_4], ''], ['mist-worshippers', 'ผู้บูชาม่านหมอก', '', F, [W02_4], ''], ['black-iron-pact', 'ผู้ถือสัญญาเหล็กดำ', '', F, [W02_4], ''], ['sky-scar-listeners', 'ผู้ฟังรอยแผลบนฟ้า', '', F, [W02_4], ''],
-  ['the-radiant-church', 'The Radiant Church', 'ศาสนจักรสุริยประภัสสร', O, [W02_1, VAL, W05], VAL, ['ศาสนจักรสุริยประภัสสร', 'Radiant Church', 'Radiant Clergy']], ['the-hesperian-concord', 'The Hesperian Concord', '', O, [W02_1, W05], PEL], ['the-unbound-lotus', 'The Unbound Lotus', 'บัวไร้พันธนาการ', O, [W02_2, W05], L('8818995e2fb1ebcf14d66')],
+  ['the-radiant-church', 'The Radiant Church', 'ศาสนจักรสุริยประภัสสร', O, [W02_1, VAL, W05], VAL, ['ศาสนจักรสุริยประภัสสร', 'Radiant Church', 'Radiant Clergy']], ['the-hesperian-concord', 'The Hesperian Concord', '', O, [W02_1, W05], PEL], ['the-unbound-lotus', 'The Unbound Lotus', 'บัวไร้พันธนาการ', O, [W02_2, W05], L('818995e2fb1ebcf14d66')],
   ['high-peers-council', 'The High Peers Council', '', O, [VAL], VAL, ['High Peers']], ['academy-of-aethelgard', 'The Grand Academy of Aethelgard', '', O, [VAL], VAL, ['Academy of Aethelgard']], ['high-maritime-senate', 'The High Maritime Senate', '', O, [PEL], PEL, ['Maritime Senate']], ['the-great-lyceum', 'The Great Lyceum', '', O, [PEL], PEL, ['Great Lyceum']],
   ['all-fjord-assembly', 'The All-Fjord Assembly', '', O, [SKA], SKA, ['All-Fjord Assembly']], ['jianghu', 'Jianghu', '', F, [ZHO], ZHO], ['hall-of-worthies', 'Hall of Worthies', '', O, [HAN], HAN], ['royal-priest-council', 'สภาปุโรหิตหลวง', '', O, [MED], MED],
-  ['embalmer-priests', 'Embalmer-Priests', '', O, [KHE], KHE, ['Embalmer-Priest']], ['the-grand-diwan', 'The Grand Diwan', '', O, [ALZ], ALZ, ['Grand Diwan']], ['house-of-golden-wisdom', 'House of Golden Wisdom', '', O, [ALZ], ALZ], ['triple-alliance', 'The Triple Alliance', '', F, [XIU], XIU, ['Triple Alliance', 'พันธมิตรสามนคร']], ['jaguar-eagle-orders', 'Jaguar & Eagle Orders', '', O, [XIU], XIU, ['Jaguar', 'Eagle']], ['calendar-priests', 'Calendar Priests', '', O, [XIU], XIU, ['Calendar Priest']],
+  ['embalmer-priests', 'Embalmer-Priests', '', O, [KHE], KHE, ['Embalmer-Priests']], ['the-grand-diwan', 'The Grand Diwan', '', O, [ALZ], ALZ, ['Grand Diwan']], ['house-of-golden-wisdom', 'House of Golden Wisdom', '', O, [ALZ], ALZ], ['triple-alliance', 'The Triple Alliance', '', F, [XIU], XIU, ['Triple Alliance', 'พันธมิตรสามนคร']], ['jaguar-eagle-orders', 'Jaguar & Eagle Orders', '', O, [XIU], XIU, ['Jaguar', 'Eagle']], ['calendar-priests', 'Calendar Priests', '', O, [XIU], XIU, ['Calendar Priests']],
 ].map(([key, title, th, tag, from, land, find]) => ({ key, title, th, tag, from, land, find: find || [title] }));
 
 /* ---------- หน้า Notion -> บรรทัดเรียงตามลำดับ [ชนิด, ข้อความ, รหัสบล็อกของภาพ] ---------- */
@@ -49,9 +49,10 @@ const lead = s => /^\*\*(.+?)\*\*/.exec(s)?.[1] || '', head = s => lead(s).split
 /** ข้อความที่พูดถึงชื่อนี้: ทั้งหัวข้อที่ตั้งตามชื่อ, บรรทัดที่ขึ้นต้นด้วยชื่อ และอีกไม่เกิน more บรรทัดที่เอ่ยถึง */
 function cut(lines, find, more) {
   const re = hits(find), own = lines.map(() => false); let on = false, img = '';
-  lines.forEach(([k, t, b], i) => { if (k === 'h') on = re.test(t); else if (on && k === 'i') img = img || b; else if (on || (k !== 'i' && re.test(head(t)))) own[i] = true; });
+  lines.forEach(([k, t, b], i) => { if (k === 'h') on = re.test(t); else if (on && k === 'i') img = img || b; else if (k !== 'i' && (on || re.test(head(t)))) own[i] = true; });
   if (own.some(Boolean)) more = Math.min(more, 2);
-  const out = lines.filter(([k, t], i) => own[i] || (k !== 'h' && k !== 'i' && re.test(t) && more-- > 0));
+  const out = lines.filter(([k, t], i) => own[i] || (k !== 'h' && k !== 'i' && re.test(t) && more-- > 0)), main = x => own[lines.indexOf(x)] || re.exec(plain(x[1]))?.index === 0;
+  out.sort((a, b) => main(b) - main(a)); // หัวข้อของตัวเองและบรรทัดที่ขึ้นต้นด้วยชื่อมาก่อนบรรทัดที่แค่เอ่ยถึง
   return { img, text: out.map(([k, t]) => (k === 'li' ? '- ' : '\n') + t + (k === 'li' ? '' : '\n')).join('\n').replace(/\n{3,}/g, '\n\n').trim() };
 }
 const NAME = /^(?:(ผู้ว่าการ|นายพล|หัวหน้า|แก๊ง)\s*)?([A-Z][A-Za-z'’&. -]*[A-Za-z])\s*(?:\((.+)\))?$/;
