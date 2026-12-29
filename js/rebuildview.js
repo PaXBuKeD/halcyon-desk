@@ -5,6 +5,7 @@ import { prefill, choices, startKeep, rebuildPlan } from './rebuild.js';
 import { stamp, plain } from './trade.js';
 import { rebuildText } from './rebuildtext.js';
 import { postBox } from './postbox.js';
+import { swap } from './redraw.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const R03 = 'https://app.notion.com/p/429924cae7f88163b733d71805b5cce0', day = t => new Date(t).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });
 const mem = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } }, del(k) { try { localStorage.removeItem(k); } catch { /* */ } } };
@@ -51,9 +52,9 @@ export async function rebuildView(box, r, path, db, id, me, desk = '') {
   function draw() {
     const y = scrollY, st = mem.get(KEY); let h = '';
     if (last) h += `<section class="link okbox"><h2>${esc(last.title)}</h2>${last.text || ''}${last.post ? postBox(last, r.char) : ''}</section>`;
-    if (last?.end) { box.innerHTML = h; return; }
+    if (last?.end) { swap(box, h); return; }
     if (info.req?.status === 'รอตรวจ') h += wait(); else if (!info.can) h += '<section class="empty"><h2>Rebuild ได้เฉพาะเจ้าของตัวละคร</h2></section>'; else if (st?.rebuild && Array.isArray(st.levels)) h += draft(st); else h += intro();
-    box.innerHTML = h; scrollTo(0, y);
+    swap(box, h); scrollTo(0, y);
   }
   const begin = st => { out = false; if (!st) { err = 'อ่าน Class จาก Sheet ไม่ออก แก้ช่อง Class & Level ใน Sheet ก่อน เช่น Life Cleric 5'; return draw(); } st.rebuild = { level: s.level, name: s.name, back: location.href }; if (!mem.set(KEY, st)) { err = 'เบราว์เซอร์นี้ไม่ให้เก็บข้อมูล เปิดในหน้าต่างปกติแล้วลองใหม่'; return draw(); } mem.del(KEEP); build(); };
   /** เอาตัวเลือก เหตุผล และการขอยกเว้นของคำขอที่ส่งไปแล้วกลับมาเป็นร่าง */

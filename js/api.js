@@ -38,11 +38,22 @@ async function demoCall(path, body) {
   return { char, bot: 'tally@example.iam.gserviceaccount.com', live: true, ...(post ? { post } : {}), sheet, editor: t === D.list[0].thread, problem: '' };
 }
 export async function call(method, path, body) {
-  if (body && typeof dispatchEvent === 'function') dispatchEvent(new Event('wrote'));
+  const says = body && !body.look && typeof dispatchEvent === 'function', wrote = () => { if (says) dispatchEvent(new Event('wrote')); }; wrote(); if (says) flying++;
+  try { const n = await request(method, path, body), m = says && /^(\/(?:chars|sheets)\/[\w-]+)\/(?:save|history|rebuild|upgrade)$/.exec(path); if (m) ls.set('hd_saved', m[1] + '|' + Date.now()); return n; } finally { if (says) flying--; wrote(); }
+}
+let flying = 0;
+/** กำลังส่งข้อมูลไปบันทึกอยู่ไหม */
+export const sending = () => flying > 0;
+/** ไม่ตอบเกินเวลา = ถือว่าเน็ตหลุด หน้าเว็บจะได้ไม่ค้าง การอ่านลองซ้ำให้เอง 1 ครั้ง ส่วนการบันทึกไม่ลองซ้ำเพราะอาจบันทึกไปแล้ว */
+async function request(method, path, body, again = true) {
   if (DEMO) return demoCall(path, body);
   const h = {}, t = ls.get('hd_token'); if (t) h.Authorization = 'Bearer ' + t; if (body) h['Content-Type'] = 'application/json';
-  let r, j; try { r = await fetch(API_URL + path, { method, headers: h, body: body && JSON.stringify(body) }); j = await r.json(); } catch { throw new ApiError('network'); }
-  if (!r.ok) { if (j.error === 'login') ls.del('hd_token'); throw new ApiError(j.error, j.cells, j.step); }
+  let r, j; const at = Date.now(), stop = new AbortController(), tm = setTimeout(() => stop.abort(), body ? 150e3 : 60e3);
+  try { r = await fetch(API_URL + path, { method, headers: h, body: body && JSON.stringify(body), signal: stop.signal }); j = await r.json(); } catch {
+    if (!body && again && Date.now() - at < 10e3) { await new Promise(f => setTimeout(f, 1200)); return request(method, path, body, false); }
+    const e = new ApiError('network'); if (globalThis.navigator?.onLine === false) e.message = 'ไม่มีอินเทอร์เน็ต ต่อเน็ตแล้วลองใหม่อีกครั้ง'; throw e;
+  } finally { clearTimeout(tm); }
+  if (!r.ok) { if (j.error === 'login' && ls.get('hd_token') === t) ls.del('hd_token'); /* อีกแท็บเพิ่งล็อกอินใหม่ = อย่าลบของใหม่ */ throw new ApiError(j.error, j.cells, j.step); }
   return j;
 }
 /** บันทึก ถ้าเขียนแล้วแต่อ่าน Sheet กลับมาไม่ทัน (โควตา Google เต็ม) รอแล้วอ่านใหม่ให้เอง คืนค่าไม่มี sheet = อ่านไม่ได้จริง ๆ แต่บันทึกไปแล้ว */

@@ -1,5 +1,6 @@
 // หน้าสรุปปาร์ตี้ของ DM (#/party) จำตัวที่เลือกไว้ในเครื่อง ลิงก์มีรายชื่ออยู่ด้วย ส่งให้ DM คนอื่นเปิดได้
 import { call, MSG } from './api.js';
+import { swap } from './redraw.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sg = n => (n == null || n === '' ? '–' : Number(n) >= 0 ? '+' + Number(n) : String(n).replace('-', '−')), MAX = 8, KEY = 'hd_party';
 const WHY = { beyond: 'ใช้ D&D Beyond เว็บนี้อ่านไม่ได้', no_link: 'ยังไม่มีลิงก์ Sheet ในทะเบียน', not_21: 'Sheet รุ่นเก่า เว็บนี้อ่านไม่ได้', no_char: 'ไม่พบในทะเบียน' };
@@ -9,7 +10,7 @@ export async function partyView(app, still, ids) {
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(on)); } catch { /* */ } history.replaceState(null, '', '#/party' + (on.length ? '/' + on.join(',') : '')); };
   const read = async all => {
     const want = on.filter(x => all || !got.has(x)); if (!want.length) return; busy = true; msg = ''; draw();
-    try { for (const c of (await call('GET', '/party?ids=' + want.join(','))).list) got.set(c.thread, c); } catch (e) { msg = e.message; } busy = false; if (still()) draw();
+    try { for (const c of (await call('GET', '/party?ids=' + want.join(','))).list) got.set(c.thread, c); } catch (e) { msg = e.message; } busy = false; if (!still()) return; draw(); if (!msg && on.some(x => !got.has(x) && !want.includes(x))) return read(); // เลือกเพิ่มระหว่างที่กำลังอ่าน
   };
   const cell = (k, v) => `<div><dt>${k}</dt><dd>${v == null || v === '' ? '–' : esc(v)}</dd></div>`;
   const one = id => { const c = got.get(id) || by.get(id), ok = got.has(id) && !c.problem;
@@ -22,9 +23,9 @@ export async function partyView(app, still, ids) {
   }
   const rows = () => { const q = find.toLowerCase(), r = list.filter(c => !on.includes(c.thread) && c.status !== 'Retired' && (!q || (c.name + c.player + c.cls).toLowerCase().includes(q))); return r.slice(0, 24).map(c => `<li><button class="nm" data-on="${c.thread}"${on.length >= MAX ? ' disabled' : ''}>+ ${esc(c.name)} <small>${esc(c.cls || '')} ${esc(c.player)}</small></button></li>`).join('') + (r.length > 24 ? `<li><span class="nm">และอีก ${r.length - 24} ตัว พิมพ์ชื่อเพื่อค้นหา</span></li>` : '') || '<li><span class="nm">ไม่พบตัวละครที่ค้นหา</span></li>'; };
   function draw() {
-    app.innerHTML = `<p class="back"><a href="#/">◀ ตัวละครทั้งหมด</a></p><h1>สรุปปาร์ตี้</h1><p class="mut">เลือกได้ไม่เกิน ${MAX} ตัว เว็บจำที่เลือกไว้ให้ ค่ามาจาก Sheet ตอนที่กดอ่าน ถ้าผู้เล่นแก้ Sheet แล้วให้กดอ่านใหม่</p>
+    swap(app, `<p class="back"><a href="#/">◀ ตัวละครทั้งหมด</a></p><h1>สรุปปาร์ตี้</h1><p class="mut">เลือกได้ไม่เกิน ${MAX} ตัว เว็บจำที่เลือกไว้ให้ ค่ามาจาก Sheet ตอนที่กดอ่าน ถ้าผู้เล่นแก้ Sheet แล้วให้กดอ่านใหม่</p>
     ${msg ? `<p class="err" role="alert">${esc(msg)}</p>` : ''}${on.length ? `<p class="two"><button data-read${busy ? ' disabled' : ''}>${busy ? 'กำลังอ่าน…' : 'อ่าน Sheet ใหม่'}</button><button data-none>เอาออกทั้งหมด</button></p>` : ''}${sum()}<div class="party">${on.map(one).join('')}</div>
-    <div class="sec"><h2>เพิ่มตัวละคร <small>${on.length} / ${MAX}</small></h2><input id="pf" type="search" placeholder="ค้นหาชื่อ ผู้เล่น หรือ Class" aria-label="ค้นหาตัวละคร" value="${esc(find)}"></div><ul class="chips" id="pl">${rows()}</ul>`;
+    <div class="sec"><h2>เพิ่มตัวละคร <small>${on.length} / ${MAX}</small></h2><input id="pf" type="search" placeholder="ค้นหาชื่อ ผู้เล่น หรือ Class" aria-label="ค้นหาตัวละคร" value="${esc(find)}"></div><ul class="chips" id="pl">${rows()}</ul>`);
     app.querySelector('#pf').oninput = e => { find = e.target.value; app.querySelector('#pl').innerHTML = rows(); };
   }
   app.onclick = e => {

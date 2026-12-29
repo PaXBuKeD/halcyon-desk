@@ -2,6 +2,7 @@
 import { call } from './api.js';
 import { LINKS } from './config.js';
 import { readOld, upgradePlan, valueDiff } from './upgrade.js';
+import { swap, land } from './redraw.js';
 import { compare } from './rebuildview.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]), wait = ms => new Promise(f => setTimeout(f, ms));
 let working = false; export const unsaved = () => working;
@@ -22,7 +23,7 @@ export async function upgradeView(box, r, path, db, share) {
       const f = await send({ act: 'finish' }); pct = -1; let n = f; for (const ms of [2000, 8000, 20000]) { if (n.sheet) break; await wait(ms); n = await call('GET', path).catch(() => n); }
       done = { sheet: n.sheet, type: f.type, diff: n.sheet ? valueDiff(s, n.sheet) : null }; info = { ...info, state: 'new', undo: true };
     } catch (e) { if (!e.code) console.error(e); pct = -1; out = e.code === 'login'; err = (out ? 'เข้าสู่ระบบหมดอายุแล้ว ล็อกอินแล้วกลับมากดทำต่อได้' : e.message) + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : ''); at = 1; try { info = { ...info, state: (await call('GET', api)).state }; } catch { /* อ่านไม่ได้ ใช้ของเดิม */ } }
-    working = false; draw(); scrollTo(0, 0);
+    working = false; draw(); scrollTo(0, 0); if (!err) land(box.querySelector('h2'));
   }
   async function undo() {
     if (!confirm('ลบแท็บใหม่ทั้งหมดแล้วกลับไปใช้แท็บเก่า สิ่งที่แก้หลังอัปเดตจะหายไป ทำต่อไหม?')) return; working = true; err = ''; out = false; const b = box.querySelector('[data-u=undo]'); if (b) { b.disabled = true; b.textContent = 'กำลังย้อนกลับ…'; }
@@ -46,9 +47,9 @@ export async function upgradeView(box, r, path, db, share) {
     <p class="go"><button class="main" data-u="run"${stop.length || !info.editor ? ' disabled' : ''}>${busy ? 'ทำต่อ' : 'ให้ Tally อัปเดต Sheet นี้'}</button></p>${info.editor ? '' : share}${busy ? undoBox() : ''}`;
   }
   function draw() {
-    if (pct >= 0) { box.innerHTML = bar(); return; }
+    if (pct >= 0) { swap(box, bar()); return; }
     if (info.state === 'unknown') box.innerHTML = `<section class="link warn"><h2>ไม่รู้จักรูปแบบของ Sheet นี้</h2><p>อัปเดตให้อัตโนมัติได้เฉพาะ GSheet ของ Avrae รุ่น v1.4 และ v2.1 กับ GSheet 2.1 รุ่นก่อน ๆ ของแคมเปญ ถ้าอยากใช้ GSheet 2.1 ให้สร้าง Sheet ใหม่ใน <a href="${LINKS.builder}">Character Builder</a> หรือถาม DM</p></section>`;
-    else if (info.state === 'new') box.innerHTML = finished(); else { info.undo = info.undo || info.state === 'busy'; box.innerHTML = form(); }
+    else if (info.state === 'new') swap(box, finished()); else { info.undo = info.undo || info.state === 'busy'; swap(box, form()); }
   }
   box.onchange = e => { const f = e.target.dataset.f, l = e.target.dataset.l; if (f) { if (f.startsWith('sub:')) fix.sub[f.slice(4)] = e.target.value; else fix[f] = e.target.value; const y = scrollY; draw(); scrollTo(0, y); } if (l !== undefined) { skip[e.target.checked ? 'delete' : 'add'](l); } };
   box.onclick = e => { const u = e.target.closest('[data-u]')?.dataset.u; if (u === 'run') { s.skip = skip; plan = upgradePlan(db, s, info.names); run(); } if (u === 'undo') undo(); };

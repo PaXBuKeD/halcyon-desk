@@ -3,6 +3,7 @@ import { save, SAVED, MSG } from './api.js';
 import { openPicker } from './picker.js';
 import { postBox } from './postbox.js';
 import * as draft from './draft.js';
+import { swap, land, away } from './redraw.js';
 import { goodsItem, goodsHtml, ownItem, ownHtml } from './items.js';
 import { itemNote } from './rules/shop.js';
 import { norm } from './rules/data.js';
@@ -36,13 +37,13 @@ export function shopView(box, r, path, db) {
   function draw() {
     const y = scrollY, p = plan(), buy = of('buy'), sell = of('sell'), sum = a => p.lines.filter(l => (l.act === 'sell') === a).reduce((n, l) => n + l.cp, 0); dirty = cart.length > 0; if (dirty) draft.keep('shop', path, sig, cart); else draft.drop('shop', path);
     const why = p.stop && MSG[p.stop].replace(' ยังไม่ได้บันทึกอะไร', '');
-    box.innerHTML = `${result()}${draft.bar(old)}${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}
+    swap(box, `${result()}${draft.bar(old)}${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}
     <div class="cols"><div><section><h2>ซื้อและขาย</h2><p class="mut">ซื้อขายได้ตอนอยู่ในเมือง ไม่ใช้ DT ร้านใน Automarath มีครบ เมืองเล็กอาจมีไม่ครบ ให้ถาม DM <a href="${R04}" target="_blank" rel="noopener">อ่านกฎที่ R04</a></p>
     <p class="two"><button class="main" data-c="buy">เลือกของที่จะซื้อ</button><button data-c="custom">พิมพ์ของเอง</button><button data-c="sell"${s.items.length ? '' : ' disabled'}>เลือกของที่จะขาย</button></p><p class="mut">ของที่ร้านไม่มีในรายการ เช่น Diamond 300 GP สำหรับร่าย Spell กด "พิมพ์ของเอง" แล้วใส่ชื่อกับราคา</p>${isCrafter(s) ? '<p class="good">Feat Crafter ลดราคาซื้อให้ 20% แล้ว</p><p class="mut">ไม่ลด Magic Item, Potion, Spell Scroll, บริการร่าย Spell และของที่ร้านรับซื้อคืนเต็มราคา เช่น อัญมณีกับ Trade Good ช่องพิมพ์ของเองให้ใส่ราคาเต็ม</p>' : ''}</section>
     ${buy.length ? `<section><h2>ซื้อ</h2><ul class="cart">${buy.map(row).join('')}</ul></section>` : ''}${sell.length ? `<section><h2>ขาย</h2><ul class="cart">${sell.map(row).join('')}</ul></section>` : ''}
     ${cart.length ? '' : '<p class="mut empty">ยังไม่ได้เลือกอะไร</p>'}</div>
     <div><section><h2>เงิน</h2><dl class="bill"><dt>มีอยู่</dt><dd>${coinText(total(s))}</dd>${buy.length ? `<dt>ซื้อ</dt><dd>${coinText(sum(false))}</dd>` : ''}${sell.length ? `<dt>ขาย</dt><dd>+${coinText(sum(true))}</dd>` : ''}<dt class="tot">คงเหลือ</dt><dd class="tot${p.after < 0 ? ' neg' : ''}">${coinText(cart.length ? p.after : total(s))}</dd></dl></section></div></div>
-    ${cart.length ? `<div class="rbar"><div><b>${cart.length} รายการ</b>${why ? `<p class="err">${esc(why)}</p>` : ''}</div><button data-c="clear">ล้างรายการ</button><button class="main" data-c="review"${why ? ' disabled' : ''}>ตรวจและบันทึก</button></div>` : ''}`;
+    ${cart.length ? `<div class="rbar"><div role="status"><b>${cart.length} รายการ</b>${why ? `<p class="err">${esc(why)}</p>` : ''}</div><button data-c="clear">ล้างรายการ</button><button class="main" data-c="review"${why ? ' disabled' : ''}>ตรวจและบันทึก</button></div>` : ''}`);
     scrollTo(0, y);
   }
   /** จำนวนที่ใส่ไว้แล้วคงเดิม ของที่ติ๊กเพิ่มเริ่มที่ 1 */
@@ -83,14 +84,14 @@ export function shopView(box, r, path, db) {
     dlg.innerHTML = `<h2>ตรวจก่อนบันทึก</h2><p class="mut">${post ? 'Tally จะโพสต์ข้อความนี้ลง thread ของตัวละคร' : 'ไฟล์ทดสอบ เขียนลง Sheet แต่ไม่โพสต์ลง Discord'}</p>${postBox.look(tradeText(s.name, p))}<p class="err" id="se" role="alert"></p><p class="end"><button data-close>กลับไปแก้</button><button class="main" id="sv"${canSave ? '' : ' disabled'}>${post ? 'บันทึกและโพสต์' : 'บันทึกลง Sheet'}</button></p>`;
     dlg.showModal();
     dlg.querySelector('#sv').onclick = async ev => {
-      if (busy) return; busy = true; const b = ev.target; b.disabled = true; b.textContent = 'กำลังบันทึก…';
+      if (busy) return; busy = true; const b = ev.target; b.disabled = true; b.dataset.busy = ''; b.textContent = 'กำลังบันทึก…';
       try {
         const n = await save(path, { kind: 'trade', log, stamp: stamp(s), notes }), worn = [...s.gear, ...s.attacks.map(a => a.name)].map(x => x.toLowerCase());
-        last = { post: n.post, after: p.after, worn: p.gone.filter(g => worn.includes(g.toLowerCase())), gear: log.some(l => l.act === 'buy' && /^(อาวุธ|ปืน|เกราะ)/.test(l.id)) }; cart = []; dirty = false; draft.drop('shop', path); old = null; dlg.close();
+        last = { post: n.post, after: p.after, worn: p.gone.filter(g => worn.includes(g.toLowerCase())), gear: log.some(l => l.act === 'buy' && /^(อาวุธ|ปืน|เกราะ)/.test(l.id)) }; cart = []; dirty = false; draft.drop('shop', path); old = null; if (away(box, '✓ บันทึกลง Sheet แล้ว')) return; dlg.close();
         if (!n.sheet) { box.innerHTML = result() + SAVED; return; }
-        r = { ...r, sheet: n.sheet }; s = n.sheet; sig = stamp(s); draw(); scrollTo(0, 0);
+        r = { ...r, sheet: n.sheet }; s = n.sheet; sig = stamp(s); draw(); scrollTo(0, 0); land(box.querySelector('h2'));
       } catch (e) {
-        if (!e.code) console.error(e); dlg.querySelector('#se').textContent = e.message + (e.code === 'network' ? ' ตรวจใน Sheet และ thread ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); draft.relog(e, dlg.querySelector('#se')); b.disabled = e.code === 'changed'; b.textContent = post ? 'บันทึกและโพสต์' : 'บันทึกลง Sheet';
+        if (!e.code) console.error(e); delete b.dataset.busy; if (away(box, 'บันทึกไม่สำเร็จ: ' + e.message)) return; dlg.querySelector('#se').textContent = e.message + (e.code === 'network' ? ' ตรวจใน Sheet และ thread ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); draft.relog(e, dlg.querySelector('#se')); b.disabled = e.code === 'changed'; b.textContent = post ? 'บันทึกและโพสต์' : 'บันทึกลง Sheet';
       } finally { busy = false; }
     };
   }

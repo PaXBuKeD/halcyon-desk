@@ -13,5 +13,5 @@ postBox.look = look;
 postBox.click = async (e, last, box) => {
   const b = e.target.closest('[data-p]'); if (!b || !last) return false;
   if (b.dataset.p === 'copy') { try { await navigator.clipboard.writeText(last.post.text); b.textContent = 'คัดลอกแล้ว'; } catch { b.textContent = 'คัดลอกไม่ได้ ลากเลือกข้อความเอง'; } return false; }
-  b.disabled = true; try { await call('POST', '/post', { token: last.post.retry }); last.sent = true; return true; } catch (x) { box.querySelector('#pe').textContent = x.message; b.disabled = x.code === 'post_expired'; return false; }
+  b.disabled = true; try { await call('POST', '/post', { token: last.post.retry }); last.sent = true; return true; } catch (x) { box.querySelector('#pe').textContent = x.message + (x.code === 'network' ? ' ดูใน thread ก่อนกดซ้ำ เพราะอาจโพสต์ไปแล้ว' : ''); b.disabled = x.code === 'post_expired'; return false; }
 };

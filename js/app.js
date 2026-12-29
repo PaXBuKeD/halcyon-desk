@@ -1,18 +1,21 @@
-import { call, login, logout, takeLogin, DEMO } from './api.js';
+import { call, login, logout, takeLogin, sending, DEMO } from './api.js';
 import { LINKS } from './config.js';
 import { postBox } from './postbox.js';
+import { land } from './redraw.js';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sg = n => (n == null || n === '' ? '–' : Number(n) >= 0 ? '+' + Number(n) : String(n).replace('-', '−'));
 const href = u => (/^https:\/\//.test(u) ? esc(u) : '#/');
 const toast = (t, ms = 3500) => { const e = $('#toast'); e.textContent = t; e.className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => { e.className = ''; }, ms); };
 addEventListener('formulas', e => toast(e.detail, 9000));
-let me = null, note = takeLogin(), find = '', turn = 0, guard = () => false, last = location.hash;
+addEventListener('away', e => { memo = null; toast(e.detail, 9000); if (/^#\/[ct]\/[\w-]+$/.test(location.hash) && e.detail[0] === '✓') go(true); });
+addEventListener('beforeunload', e => { if (sending()) e.preventDefault(); }); // กำลังบันทึกอยู่
+let me = null, note = takeLogin(), find = '', turn = 0, guard = () => false, last = location.hash, down = null, byTab = false;
 
 function top() {
   $('#top').innerHTML = `<a class="hub" href="https://paxbuked.github.io/halcyon/">← เว็บทั้งหมด</a><a class="mark" href="#/">Halcyon <b>Desk</b></a><span class="beta">Beta</span>${me?.dm ? `<nav><a href="#/party">สรุปปาร์ตี้</a><a href="${LINKS.dm}rebuild/">เว็บ DM<span id="rq"></span></a></nav>` : ''}<div class="who">${me ? `${me.avatar ? `<img src="${href(me.avatar)}" alt="">` : ''}<span>${esc(me.name)}${me.dm ? ' <em>DM</em>' : ''}</span>${DEMO ? '' : '<button class="ghost sm" data-do="logout">ออกจากระบบ</button>'}` : '<button class="main sm" data-do="login">เข้าสู่ระบบด้วย Discord</button>'}</div><p class="betabar">Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug <a href="${LINKS.bugs}" target="_blank" rel="noopener">รายงานได้เสมอใน Discord</a></p>${DEMO ? '<p class="demo">โหมดทดลอง: ตัวละครในหน้านี้เป็นตัวสมมติ</p>' : ''}`;
 }
-const err = e => `<section class="empty"><h2>${esc(e.message)}</h2><p><button data-do="again">ลองใหม่</button> <a href="#/">ตัวละครทั้งหมด</a></p></section>`;
+const err = e => `<section class="empty" role="alert"><h2>${esc(e.code ? e.message : 'โหลดหน้านี้ไม่สำเร็จ')}</h2><p><button data-do="${e.code ? 'again' : 'reload'}">${e.code ? 'ลองใหม่' : 'โหลดหน้าใหม่'}</button> <a href="#/">ตัวละครทั้งหมด</a></p></section>`;
 
 function card(c) {
   const ok = c.type === 'GSheet 2.1';
@@ -103,21 +106,32 @@ async function go(fresh) {
   const n = ++turn, h = location.hash, at = /^#\/(c\/(\d{15,22})|t\/([\w-]{20,80}))(?:\/(rest|shop|level|rebuild|upgrade|avrae|card))?$/.exec(h); guard = () => false; document.title = 'Halcyon Desk';
   if (h === '#/rebuilds' || h === '#/setup') return location.replace(LINKS.dm + (h === '#/setup' ? 'system/' : 'rebuild/')); // ย้ายไปเว็บ DM แล้ว
   if (note) { toast(note); note = ''; }
+  if (!me && down) { $('#app').innerHTML = err(down); return; }
   if (!me) { $('#app').innerHTML = `<section class="hello"><h1>จัดการตัวละครของคุณในที่เดียว</h1><p>เข้าสู่ระบบด้วย Discord เพื่อเปิดตัวละครจากทะเบียนของ The Halcyon Chronicles</p><button class="main" data-do="login">เข้าสู่ระบบด้วย Discord</button></section>`; return; }
   $('#app').innerHTML = '<p class="load">กำลังอ่านข้อมูล…</p>'; $('#app').onclick = null;
   try { const p = /^#\/party(?:\/([\d,]*))?$/.exec(h); if (p && me.dm) { document.title = 'สรุปปาร์ตี้ · Halcyon Desk'; await (await import('./partyview.js')).partyView($('#app'), () => n === turn, (p[1] || '').split(',').filter(Boolean)); return; } await (at ? char(n, at[2] || at[3], at[4], !!at[3], fresh) : home(n)); } catch (e) { if (n !== turn) return; if (e.code === 'login') { me = null; top(); return go(); } if (!e.code) console.error(e); $('#app').innerHTML = err(e); }
 }
 document.addEventListener('click', async e => {
   const c = e.target.closest('[data-copy]'), d = e.target.closest('[data-do]')?.dataset.do;
-  if (e.target.closest('[data-close]')) $('#dlg').close();
+  byTab = !!e.target.closest('.tabs'); if (e.target.closest('[data-close]') && !$('#dlg [data-busy]')) $('#dlg').close();
   if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast('คัดลอกแล้ว'); } catch { toast('คัดลอกไม่ได้ ลากเลือกอีเมลแล้วคัดลอกเอง'); } }
-  if (d === 'login') login(); if (d === 'logout') logout(); if (d === 'again') { memo = null; go(); } if (d === 'fresh') go(true);
+  if (d === 'login') login(); if (d === 'logout') logout(); if (d === 'again') { memo = null; if (down) boot(); else go(); } if (d === 'reload') location.reload(); if (d === 'fresh') go(true);
 });
 addEventListener('hashchange', () => {
   if (location.hash === last) return; if (guard() && !confirm('ยังไม่ได้บันทึกสิ่งที่เปลี่ยน ออกจากหน้านี้ไหม?')) { history.replaceState(null, '', last); return; }
-  last = location.hash; go(); scrollTo(0, 0);
+  last = location.hash; for (const m of document.querySelectorAll('dialog[open]')) m.close(); // กดย้อนกลับในเบราว์เซอร์ขณะเปิดหน้าต่างอยู่
+  const tab = byTab, n = turn + 1; byTab = false; go().then(() => { if (n === turn && (document.activeElement || document.body) === document.body) land((tab && $('.tabs [aria-current]')) || $('#app h1') || $('#app h2')); }); scrollTo(0, 0);
 });
-try { me = (await call('GET', '/me')).user; } catch (e) { note = note || e.message; }
+/** ต่อเน็ตไม่ได้ตอนเปิดเว็บ = บอกและให้ลองใหม่ ไม่ใช่ให้ล็อกอินใหม่ */
+async function boot() { down = null; if (!me) $('#app').innerHTML = '<p class="load">กำลังเปิด…</p>'; try { me = (await call('GET', '/me')).user; } catch (e) { if (e.code === 'login') note = note || e.message; else down = e; } top(); go(); count(); }
+addEventListener('online', () => { if (down) boot(); });
+/** อีกแท็บบันทึกตัวละครนี้ ล็อกอิน หรือออกจากระบบ */
+addEventListener('storage', async e => {
+  if (e.key === 'hd_saved' && e.newValue) { memo = null; const at = /^#\/([ct])\/([\w-]+)(\/.+)?$/.exec(location.hash), p = at && `/${at[1] === 't' ? 'sheets' : 'chars'}/${at[2]}`; if (!p || !e.newValue.startsWith(p + '|') || sending()) return; if (at[3]) toast('ตัวละครนี้เพิ่งถูกบันทึกในอีกแท็บ โหลดหน้านี้ใหม่ก่อนทำต่อ', 9000); else go(true); }
+  if (e.key !== 'hd_token' || DEMO) return; if (!e.newValue) { me = null; top(); return; } // หน้าที่เปิดอยู่ยังอยู่ เผื่อมีของที่กรอกค้างไว้
+  const was = me; try { me = (await call('GET', '/me')).user; } catch { return; } if (was && was.name !== me?.name) return location.reload(); top(); count(); if ($('#app .hello')) go();
+});
+{ const d = $('#dlg'); d.addEventListener('cancel', e => { if (d.querySelector('[data-busy]')) e.preventDefault(); }); new MutationObserver(() => { if (d.open) d.setAttribute('aria-label', d.querySelector('h2,h3')?.textContent || ''); }).observe(d, { attributes: true, attributeFilter: ['open'] }); }
 const count = async () => { if (!me?.dm || DEMO) return; try { const k = (await call('GET', '/rebuilds')).list.length, e = $('#rq'); if (e) e.textContent = k ? ` (รอตรวจ ${k})` : ''; } catch { /* ไม่ใช่ส่วนสำคัญ */ } };
-top(); go(); count(); addEventListener('hashchange', count);
+await boot(); addEventListener('hashchange', count);
 try { indexedDB.deleteDatabase('halcyon-desk-cache'); } catch { /* แคชเก่าของเว็บนี้ ตอนนี้ใช้ร่วมกับ Character Builder แล้ว */ }

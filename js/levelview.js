@@ -10,6 +10,7 @@ import { levelText } from './leveltext.js';
 import { plain } from './trade.js';
 import { postBox } from './postbox.js';
 import * as draft from './draft.js';
+import { swap, land, away } from './redraw.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const R05 = 'https://app.notion.com/p/429924cae7f8812d94a1d243510e7821';
 let dirty = false; export const unsaved = () => dirty && !draft.safe(); // จำไว้ในเครื่องได้ = ออกจากหน้าได้โดยไม่ต้องเตือน
@@ -35,10 +36,10 @@ export function levelView(box, r, path, db) {
   function draw() {
     const y = scrollY, d = base.d, lvl = s.level || 0; dirty = !!st; keep();
     const head = `${result()}${draft.bar(old)}${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}`;
-    if (!d || d.level !== lvl) { box.innerHTML = head + '<section class="link warn"><h2>อ่าน Class ไม่ออก</h2><p>ช่อง Class & Level ใน Sheet ต้องมีชื่อ Class และเลข Level ครบทุก Class เช่น Life Cleric 5</p></section>'; return; }
-    if (lvl >= 20) { box.innerHTML = head + '<section class="empty"><h2>Level 20 แล้ว</h2><p>อัปต่อไม่ได้</p></section>'; return; }
+    if (!d || d.level !== lvl) { swap(box, head + '<section class="link warn"><h2>อ่าน Class ไม่ออก</h2><p>ช่อง Class & Level ใน Sheet ต้องมีชื่อ Class และเลข Level ครบทุก Class เช่น Life Cleric 5</p></section>'); return; }
+    if (lvl >= 20) { swap(box, head + '<section class="empty"><h2>Level 20 แล้ว</h2><p>อัปต่อไม่ได้</p></section>'); return; }
     const own = classChoices(db, d).filter(c => c.now), must = asks.filter(a => !a.soft), free = asks.filter(a => a.soft), idx = a => asks.indexOf(a), S = plan?.sum, chk = st ? checkAsks(asks) : null, stop = plan?.stop[0], enough = Number(s.dt) >= 10;
-    box.innerHTML = `${head}${base.warn.map(w => `<section class="link warn"><p>${esc(w)}</p></section>`).join('')}
+    swap(box, `${head}${base.warn.map(w => `<section class="link warn"><p>${esc(w)}</p></section>`).join('')}
     <section class="lv"><h2>Level ${lvl} → ${lvl + 1}</h2><p class="mut">เลือก Class ที่จะได้ Level นี้</p><p class="two">${own.map(c => `<button data-l="cls" data-c="${esc(c.cls)}" class="${cls === c.cls ? 'main' : ''}" aria-pressed="${cls === c.cls}">${esc(c.cls)} ${c.now} → ${c.now + 1}</button>`).join('')}<button data-l="multi" class="${cls && !own.some(c => c.cls === cls) ? 'main' : ''}">${cls && !own.some(c => c.cls === cls) ? esc(cls) + ' 1 (Multiclass)' : 'Multiclass…'}</button></p></section>
     ${!st ? '' : `<div class="cols"><div>
       ${must.length ? `<section><h2>ต้องเลือก</h2>${must.map(a => row(a, idx(a))).join('')}</section>` : '<section><h2>ต้องเลือก</h2><p class="mut">Level นี้ไม่มีอะไรต้องเลือก</p></section>'}
@@ -46,7 +47,7 @@ export function levelView(box, r, path, db) {
     </div><div><section><h2>สิ่งที่ได้</h2><dl class="bill"><dt>HP สูงสุด</dt><dd>${S.hpWas ?? '–'} → ${S.hp ?? '–'}</dd>${S.pb ? `<dt>Proficiency Bonus</dt><dd>+${S.pb}</dd>` : ''}</dl>${S.slots ? `<h3>Spell slot</h3><p>${esc(S.slots[1])}</p>` : ''}
       ${S.features.length ? `<h3>Feature</h3><ul class="chips">${S.features.map(f => `<li class="on"><button class="nm" data-l="info" data-t="${esc(f)}">${esc(f)}</button></li>`).join('')}</ul>` : ''}${given().length ? `<h3>Spell ที่ได้จาก Feature</h3><p>${given().map(esc).join(', ')}</p>` : ''}</section>
       <section><h2>ไล่ Level ให้ทัน</h2><label class="tick"><input type="checkbox" id="dt"${dt ? ' checked' : ''}${enough ? '' : ' disabled'}><span>ใช้ 10 DT กับ Level นี้ (Catching Up)<small>${enough ? `มี ${s.dt} DT เหลือ ${s.dt - 10}` : `มี ${s.dt ?? 0} DT ไม่พอ`} <a href="${R05}" target="_blank" rel="noopener">กฎที่ R05</a></small></span></label></section></div></div>
-    <div class="rbar"><div><b>${chk.need.length ? `เหลือ ${chk.need.length} ข้อ` : 'เลือกครบแล้ว'}</b>${stop ? `<p class="err">${esc(stop)}</p>` : warns(chk).length ? `<p class="wrn">⚠ ${esc(warns(chk)[0])}${warns(chk).length > 1 ? ` และอีก ${warns(chk).length - 1} ข้อ` : ''}</p>` : ''}</div><button data-l="reset">เริ่มใหม่</button><button class="main" data-l="review"${stop ? ' disabled' : ''}>ตรวจและบันทึก</button></div>`}`;
+    <div class="rbar"><div role="status"><b>${chk.need.length ? `เหลือ ${chk.need.length} ข้อ` : 'เลือกครบแล้ว'}</b>${stop ? `<p class="err">${esc(stop)}</p>` : warns(chk).length ? `<p class="wrn">⚠ ${esc(warns(chk)[0])}${warns(chk).length > 1 ? ` และอีก ${warns(chk).length - 1} ข้อ` : ''}</p>` : ''}</div><button data-l="reset">เริ่มใหม่</button><button class="main" data-l="review"${stop ? ' disabled' : ''}>ตรวจและบันทึก</button></div>`}`);
     scrollTo(0, y);
   }
   const given = () => plan.diff.filter(d => /จาก Feature$/.test(d.kind)).map(d => d.add);
@@ -67,12 +68,12 @@ export function levelView(box, r, path, db) {
     dlg.innerHTML = `<h2>ตรวจก่อนบันทึก</h2>${chk.need.length || w.length ? `<div class="wbox">${chk.need.length ? `<b>ยังเลือกไม่ครบ</b><ul>${chk.need.map(a => `<li>${esc(a.title)}</li>`).join('')}</ul>` : ''}${w.length ? `<b>ตรวจอีกครั้ง</b><ul>${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${chk.need.length ? '<p>บันทึกต่อได้ แต่ส่วนที่ขาดต้องแก้ใน Sheet เอง</p>' : ''}</div>` : ''}<p class="mut">${post ? 'Tally จะโพสต์ข้อความนี้ลง thread ของตัวละคร' : 'ไฟล์ทดสอบ เขียนลง Sheet แต่ไม่โพสต์ลง Discord'}</p>${postBox.look(text)}<p class="err" id="se" role="alert"></p><p class="end"><button data-close>กลับไปแก้</button><button class="main" id="sv"${canSave ? '' : ' disabled'}>${post ? 'บันทึกและโพสต์' : 'บันทึกลง Sheet'}</button></p>`;
     dlg.showModal(); dlg.scrollTop = 0;
     dlg.querySelector('#sv').onclick = async ev => {
-      if (busy) return; busy = true; const b = ev.target, label = b.textContent; b.disabled = true; b.textContent = 'กำลังบันทึก…';
+      if (busy) return; busy = true; const b = ev.target, label = b.textContent; b.disabled = true; b.dataset.busy = ''; b.textContent = 'กำลังบันทึก…';
       try {
-        const was = s.hp, should = plan.sum.hp, n = await save(path, { kind: 'level', from: s.cls, changes: plan.changes, dt, picks: P, hpUp: plan.sum.hp - s.hp }); dirty = false; draft.drop('level', path); old = null; dlg.close();
+        const was = s.hp, should = plan.sum.hp, n = await save(path, { kind: 'level', from: s.cls, changes: plan.changes, dt, picks: P, hpUp: plan.sum.hp - s.hp }); dirty = false; draft.drop('level', path); old = null; if (away(box, '✓ บันทึก Level ใหม่ลง Sheet แล้ว')) return; dlg.close();
         if (!n.sheet) { box.innerHTML = SAVED; return; }
-        r = { ...r, sheet: n.sheet }; s = n.sheet; last = { post: n.post, was, should }; start(); sig = draft.sigOf(r.sheet); draw(); scrollTo(0, 0);
-      } catch (e) { if (!e.code) console.error(e); dlg.querySelector('#se').textContent = e.message + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : '') + (e.code === 'network' ? ' ตรวจใน Sheet และ thread ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); draft.relog(e, dlg.querySelector('#se')); b.disabled = e.code === 'changed'; b.textContent = label; } finally { busy = false; }
+        r = { ...r, sheet: n.sheet }; s = n.sheet; last = { post: n.post, was, should }; start(); sig = draft.sigOf(r.sheet); draw(); scrollTo(0, 0); land(box.querySelector('h2'));
+      } catch (e) { if (!e.code) console.error(e); delete b.dataset.busy; if (away(box, 'บันทึกไม่สำเร็จ: ' + e.message)) return; dlg.querySelector('#se').textContent = e.message + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : '') + (e.code === 'network' ? ' ตรวจใน Sheet และ thread ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); draft.relog(e, dlg.querySelector('#se')); b.disabled = e.code === 'changed'; b.textContent = label; } finally { busy = false; }
     };
   }
   box.onclick = async e => {
