@@ -32,14 +32,15 @@ function from14(tabs) {
 }
 /** บรรทัดในรายการ Feature ของรุ่นเก่า → ชื่อเปล่า พร้อมหมวดที่ stateOf ใช้ */
 const WORD = /^(class|subclass|origin|race|species|racial|general|other|epic boon|feats?|fighting styles?|totems?|ability score improvement|asi|notes?|-|\+ \d+ more)\s*$/i;
-function cleanLine(db, t, head) {
-  const names = db.campaign.classes.map(c => c.name).join('|'), out = []; let x = text(t).replace(/^[\^•*-]+\s*/, '').replace(/\s+/g, ' '); if (!x || WORD.test(x) || /^(ORIGIN|CLASS):/.test(x) || new RegExp(`^(class|subclass|race|species)\\s*[:-]`, 'i').test(x) || new RegExp(`^(${names})$`, 'i').test(x)) return out;
+function cleanLine(db, t, head, own) {
+  const names = db.campaign.classes.map(c => c.name).join('|'), out = []; let x = text(t).replace(/^[\^•*-]+\s*/, '').replace(/\s+/g, ' '); if (!x || WORD.test(x) || /^(ORIGIN|CLASS):/.test(x) || new RegExp(`^(class|subclass|race|species)\\s*[:-]`, 'i').test(x) || own.has(norm(x))) return out; // ชื่อ Class ของตัวเอง = หัวข้อ / Class อื่น = ตัวเลือกของ Feature เช่น Talented Adventurer
   let m = /^(racial|species)\s*-\s*/i.exec(x); if (m) return out; m = /^(dark gift feat|origin feat|feat)\s*[-:]\s*(.+)$/i.exec(x); if (m) return [{ text: featName(db, m[2]), head: 'FEATS' }];
   x = x.replace(new RegExp(`^(${names}) \\d+ · `, 'i'), '').replace(/^level \d+\s*[:-]\s*/i, ''); if (!x || WORD.test(x)) return out;
   if (/^feat\s*[:-]\s*/i.test(x)) return [{ text: featName(db, x.replace(/^feat\s*[:-]\s*/i, '')), head: 'FEATS' }]; if (new RegExp(`^(${names}) subclass\\s*:`, 'i').test(x) || new RegExp(`^(${names}) subclass$`, 'i').test(x)) return out;
   m = /^(?:primal|divine) order\s*[:(-]\s*(\w+)\)?$/i.exec(x); if (m) return [{ text: m[1], head: 'CLASS' }];
   if (/^fighting style:\s*\S/i.test(x)) return [{ text: bare(x), head: 'FEATS' }];
   m = /^(metamagic|maneuvers?|eldritch invocations?|invocations?)( options)?:\s*(.+,.+)$/i.exec(x); if (m) return m[3].split(',').map(n => ({ text: n.trim(), head: '' }));
+  if (R.featPickerItems(db, ['fightingStyles']).some(f => norm(bare(f.label)) === norm(x))) return [{ text: x, head: 'FEATS' }]; // จดแค่ชื่อ เช่น Archery ไม่มีหัวข้อบอกว่าเป็น Fighting Style
   return [{ text: x, head }];
 }
 const featName = (db, t) => { const x = text(t).replace(/\s*:\s*(strength|dexterity|constitution|intelligence|wisdom|charisma)\s*\+\d.*$/i, ''); return x; };
@@ -49,7 +50,7 @@ const inBrackets = s => (/\(([^)]*)\)\s*$/.exec(s) || [])[1] || '';
 export function findSpecies(db, name) {
   const L = db.campaign.species, n = norm(name), base = norm(text(name).replace(/\s*\([^)]*\)\s*$/, '')), more = inBrackets(text(name)); if (!n) return {};
   const hit = L.find(x => norm(x.sheet) === n) || L.find(x => norm(x.display) === n) || L.find(x => norm(x.display) === base) || (l => (l.length === 1 ? l[0] : null))(L.filter(x => [x.race, inBrackets(x.sheet), inBrackets(x.sheet).split(', ').reverse().join(' ')].some(y => y && norm(y) === n || norm(y || '') === base)));
-  if (!hit) return {}; const v = more && hit.chooseVersion ? R.speciesVersions(db, hit).map(x => x._versionName).find(x => norm(x).includes(norm(more))) : ''; return { sheet: hit.sheet, version: v || '' };
+  if (!hit) return {}; const v = more && hit.chooseVersion ? R.speciesVersions(db, hit).map(x => x._versionName).filter(x => norm(x).includes(norm(more))) : []; return { sheet: hit.sheet, version: v.length === 1 ? v[0] : '' }; // ตรงหลายสาย เช่น Alraune (Mandrake) ให้ดูจาก Trait แทน
 }
 export function findBackground(db, name) { const L = db.campaign.backgrounds, n = norm(name), b = norm(text(name).replace(/\s*\([^)]*\)\s*$/, '')); return n ? (L.find(x => norm(x.sheet) === n) || L.find(x => norm(x.display) === n || norm(x.name) === n) || L.find(x => norm(x.display) === b || norm(x.name) === b || norm(inBrackets(x.sheet)) === n))?.sheet || '' : ''; }
 /** "Path of the Primal Spirit Barbarian", "Paladin Slaughter" → [{cls, sub, level}] */
@@ -68,7 +69,7 @@ export function readOld(db, kind, raw, notes = {}, fix = {}) {
   if (!sp.sheet || fix.species) ask.push({ id: 'species', title: 'Species ในแคมเปญ', now: s.species || 'ว่าง', options: db.campaign.species.map(x => x.sheet), pick: sp.sheet || '' }); if (sp.sheet) s.species = sp.sheet; s.speciesVersion = sp.version || '';
   if (!bg || fix.background) ask.push({ id: 'background', title: 'Background ในแคมเปญ', now: s.background || 'ว่าง', options: db.campaign.backgrounds.map(x => x.sheet), pick: bg || '' }); if (bg) s.background = bg;
   // รายการ Feature
-  let head = ''; const lines = []; for (const l of s.lines) { const h = /^(ORIGIN|CLASS)\b/.exec(l.text); if (h) head = h[1]; for (const q of cleanLine(db, l.text, head)) lines.push({ cell: l.cell, ...q }); }
+  let head = ''; const lines = []; for (const l of s.lines) { const h = /^(ORIGIN|CLASS)\b/.exec(l.text); if (h) head = h[1]; for (const q of cleanLine(db, l.text, head, new Set(cls.map(c => norm(c.cls))))) lines.push({ cell: l.cell, ...q }); }
   for (const [c, a] of [['Cleric', 'C24'], ['Druid', 'C25']]) { const v = text(at(cfg, a)); if (v && cls.some(x => x.cls === c)) lines.push({ cell: a, text: v, head: 'CLASS' }); }
   for (const a of ['C11', 'C16']) { const v = text(at(cfg, a)); if (v) lines.push({ cell: a, text: v, head: 'FEATS' }); }
   s.lines = lines.filter((l, i) => lines.findIndex(q => norm(q.text) === norm(l.text)) === i);
@@ -122,7 +123,7 @@ export function upgradePlan(db, s, names = { attack: db.campaign.attacks, gear: 
   if (odd.length) warn.push(`ของที่สวมซึ่งไม่มีในแท็บ Gear Info จึงไม่มีผลกับ AC: ${odd.join(', ')}`);
   const mast = range(37, 42).map(r => text(old('R' + r))).filter(Boolean); (mast.length ? mast : range(37, 42).map(r => V['R' + r]).filter(Boolean)).slice(0, 6).forEach((m, i) => M('R' + (37 + i), m));
   // ---- Spell อยู่ช่องเดิม ลงพื้นเทาให้ Spell ที่เตรียมไว้ตลอด
-  for (const x of s.spells) { const sp = spellOf(db, x.name), always = x.lv > 0 && base.always.has(norm(x.name)), k = `${x.tab}!${x.cell}`; set(k, x.name, { note: on[k.replace('v2.1', s.kind === '1.4' ? 'v1.4' : 'v2.1')] || (sp ? spellNote(sp) : undefined), ...(always ? { fill: 'grey' } : {}) }); if (x.lv) set(`${x.tab}!${x.box}`, x.on || always ? 1 : 0, always ? { fill: 'grey' } : {}); }
+  for (const x of s.spells) { const sp = spellOf(db, x.name), always = base.always.has(norm(x.name)), k = `${x.tab}!${x.cell}`; set(k, x.name, { note: on[k.replace('v2.1', s.kind === '1.4' ? 'v1.4' : 'v2.1')] || (sp ? spellNote(sp) : undefined), ...(always ? { fill: 'grey' } : {}) }); if (x.lv) set(`${x.tab}!${x.box}`, x.on || always ? 1 : 0, always ? { fill: 'grey' } : {}); }
   for (const x of s.slots) if (x.left !== null) { const c = { 1: 'AG101', 2: 'I107', 3: 'AG113', 4: 'I119', 5: 'AG124', 6: 'I129', 7: 'AG134', 8: 'I138', 9: 'AG142' }[x.lv]; if (D.slots?.[x.lv - 1] || D.pact?.level === x.lv) M(c, x.left); }
   const caster = D.spellcasting[0]?.cls || (s.casting && db.campaign.classes.find(c => norm(c.name) === norm(s.casting.cls))?.name) || ''; M('C91', caster);
   // ---- รายการ Feature: จากกฎตาม Class, Species, Feat แล้วต่อด้วยบรรทัดที่จดเอง

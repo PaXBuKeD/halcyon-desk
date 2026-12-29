@@ -74,6 +74,7 @@
 - `js/rules/` คัดลอกมาจาก Character Builder ห้ามแก้ด้วยมือ (ยกเว้น `config.js`) แก้กฎหรือ `campaign.json` ฝั่ง Builder แล้วรัน `node scripts/sync_rules.mjs <โฟลเดอร์ Builder>`
 - Spell ที่ได้จาก Feature และเตรียมไว้ตลอดดูจากพื้นเทา #d9d9d9 ที่ Character Builder ลงไว้ ถ้าผู้เล่นเปลี่ยนสีช่องเอง เว็บจะนับเป็น Spell ที่เตรียมเอง
 - ทดสอบกฎกับข้อมูลหนังสือจริง: `node tests/rules.mjs` (ต้องต่ออินเทอร์เน็ต)
+- ทดสอบอัปเดต Sheet เก่า: `node tests/oldsheets.mjs [รอบ] [เลขสุ่ม]` ตัวละครสุ่มในรูปของรุ่น 3 แท็บ เขียนลงแท็บใหม่แล้วอ่านกลับต้องได้ตัวเดิม
 - ทดสอบอัปเวล: `node tests/levels.mjs [รอบ] [เลขสุ่ม] [Class]` สุ่มตัวละครทุก Subclass ไล่ Level 1–20 รันทุกครั้งที่ซิงก์กฎจาก Builder
 - ทดสอบกับ Google Sheets จริง: ล็อกอินบนเว็บด้วยบัญชี DM แล้วพิมพ์ใน Console `(await import('./tests/live.mjs')).run('ID ของไฟล์ TEST', { list: { per: 2, multi: 4, seed: 1 } })` ระบบจะเขียนตัวละครสุ่มลงไฟล์ TEST แล้วลองอัปเวล Rest และซื้อขายจริง เทียบกับกฎและสูตรใน Sheet ผลอยู่ใน `out` ของไฟล์เดียวกัน **ข้อมูลเดิมในไฟล์ TEST จะถูกแทนที่**
 - เปิดคำอธิบายของทุกตัวเลือกว่าครบไหม: `AUDIT=1 node tests/levels.mjs 1 3 Wizard`

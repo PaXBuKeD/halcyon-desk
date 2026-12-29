@@ -135,7 +135,7 @@ function splitSpells(list, cas, inList) {
 function freeSpells(db, s, d, unsure) {
   const out = new Map(), left = s.spells.filter(x => !x.always), give = d.grants.filter(g => g.kind !== 'expanded' && !g.toBook && !(unsure && /^species/.test(g.id))), fixed = new Set(give.flatMap(g => (g.fixed || []).map(norm)));
   for (const x of left) if (fixed.has(norm(x.name))) out.set(norm(x.name), x.name);
-  const grey = s.spells.filter(x => x.always).map(x => norm(x.name)), extra = new Set([...d.grants.filter(g => g.kind === 'expanded').flatMap(g => R.expandedSpells(db, g).map(q => norm(q.name))), ...d.grants.filter(g => g.toBook).flatMap(g => (g.fixed || []).map(norm))]), learn = n => { const q = spellOf(db, n); return !q || extra.has(norm(n)) || d.spellcasting.some(c => spellFilter(db, `class=${c.listClass}`).includes(q)); };
+  const grey = s.spells.filter(x => x.always).map(x => norm(x.name)), extra = new Set([...d.grants.filter(g => g.kind === 'expanded').flatMap(g => R.expandedSpells(db, g).map(q => norm(q.name))), ...d.grants.filter(g => g.toBook).flatMap(g => (g.fixed || []).map(norm))]), learn = n => { const q = spellOf(db, n); return !q || extra.has(norm(n)) || d.spellcasting.some(c => q.level <= (c.maxLevel || 9) && spellFilter(db, `class=${c.listClass}`).includes(q)); };
   for (const g of give) if (!g.fixed && g.options?.length) { let n = g.count - grey.filter(k => g.options.some(o => norm(o.name) === k)).length; for (const x of left) { if (n <= 0) break; const k = norm(x.name); if (out.has(k) || learn(x.name) || !g.options.some(o => norm(o.name) === k)) continue; out.set(k, x.name); n--; } }
   return out;
 }
@@ -149,7 +149,7 @@ function speciesOf(db, s, st, sp) {
   const vers = sp.chooseVersion ? R.speciesVersions(db, sp).map(v => v._versionName) : [''], opts = sp.options?.length ? sp.options : [''], have = new Set([...s.spells.filter(x => x.always), ...s.lines.map(l => ({ name: l.text }))].map(x => norm(x.name)));
   const told = R.readTraitOptions(sp, s.lines.map(l => l.text)); if (told.length) { Object.assign(st.species, { option: told[0], version: sp.chooseVersion ? R.versionFor(db, sp, told[0]) : '' }); if (told[1]) st.species.choices.option2 = told[1]; return; }
   const all = sp.chooseVersion && sp.options?.length ? opts.map(o => ({ version: R.versionFor(db, sp, o.option), option: o.option })) : vers.flatMap(version => opts.map(option => ({ version, option: option.option || '' }))); if (all.length < 2) return;
-  const rate = c => { const race = R.getRace(db, { species: { ...st.species, ...c } }), g = R.grantsFrom(race?.additionalSpells, st.levels.length, 'x', race?._versionName || c.version || c.option).grants.flatMap(x => x.fixed || []); return g.filter(n => have.has(norm(n))).length * 10 - g.filter(n => !have.has(norm(n))).length * 3 + (race?.entries || []).filter(e => e?.name && have.has(norm(e.name))).length; };
+  const rate = c => { const race = R.getRace(db, { species: { ...st.species, ...c } }), g = R.grantsFrom(race?.additionalSpells, st.levels.length, 'x', race?._versionName || c.version || c.option).grants.flatMap(x => x.fixed || []); return g.filter(n => have.has(norm(n))).length * 10 - g.filter(n => !have.has(norm(n))).length * 3 + (race?.entries || []).filter(e => e?.name && have.has(norm(e.name))).length * 4; };
   const r = all.map(c => ({ ...c, n: rate(c) })).sort((a, b) => b.n - a.n);
   Object.assign(st.species, { version: r[0].version, option: r[0].option }); if (r[0].n === r[1].n) st.speciesAsk = all;
 }
