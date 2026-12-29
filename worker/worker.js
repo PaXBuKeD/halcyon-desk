@@ -5,7 +5,7 @@
  * LIVE = ใครบันทึกลง Sheet ของตัวละครในทะเบียนได้: "on" = เจ้าของทุกคนและ DM, "dm" = คนที่มี role DM กับตัวละครของตัวเอง, "off" = ไม่มีใคร (ไฟล์ TEST ของ DM ใช้ได้เสมอ)
  */
 import { Err, bad } from './err.js';
-import { login, callback, verify, sign } from './auth.js';
+import { login, callback, backWith, verify, sign } from './auth.js';
 import { registry, forget, setType } from './registry.js';
 import { readTabs, readGrey, fileInfo, writeCells, syncFormulas, checkChanges, readCell, keyOf, maker, isOpen } from './google.js';
 import { post, hasHook, hookInfo, linkCard } from './discord.js';
@@ -305,7 +305,7 @@ async function handle(req, env) {
   const u = new URL(req.url), cors = { 'Access-Control-Allow-Origin': new URL(env.SITE_URL).origin, Vary: 'Origin' };
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...cors, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Max-Age': '86400' } });
   if (u.pathname === '/auth/login') return login(env, u);
-  if (u.pathname === '/auth/callback') return callback(req, env, u);
+  if (u.pathname === '/auth/callback') return callback(req, env, u).catch(async e => { console.error('login ' + (e && e.message)); return backWith(env, { err: 'discord' }, (await verify(u.searchParams.get('state'), env.SESSION_SECRET, 'state').catch(() => null))?.to); }); // Discord ไม่ตอบ: พากลับเว็บพร้อมข้อความ ไม่ใช่หน้า error ของ Cloudflare
   const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
   try {
     const a = /^Bearer (.+)$/.exec(req.headers.get('Authorization') || '');

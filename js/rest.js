@@ -156,7 +156,7 @@ export function restPlan(db, sheet, m, p) {
     for (const w of news) { const s = spell(w.name); if (!s) { warn.push(`ไม่พบ ${w.name} ในข้อมูล ต้องเพิ่มใน Sheet เอง`); continue; } diff.push({ kind: 'Spell จาก Feature', add: s.name }); if (sheet.spells.some(x => (x.always || !x.lv) && norm(x.name) === norm(s.name) && !gone.includes(x))) continue; const own = sheet.spells.find(x => x.lv && !x.always && norm(x.name) === norm(s.name)); if (own) { put(own.tab, own.cell, own.name, own.name, { fill: 'grey' }); put(own.tab, own.box, own.raw, 1, { fill: 'grey' }); continue; } add.push(Object.assign(Object.create(s), { always: true })); }
   }
 
-  for (const x of m.lacking || []) if (p.fill?.has(norm(x.name))) { diff.push({ kind: `Spell จาก ${x.label}`, add: x.name }); if (gets.has(norm(x.name)) || add.some(s => norm(s.name) === norm(x.name))) { stop.push(`${x.name} ถูกเพิ่มซ้ำ เอาออกจากที่ใดที่หนึ่งก่อน`); continue; } add.push(Object.assign(Object.create(x.data), { always: true })); }
+  for (const x of m.lacking || []) if (p.fill?.has(norm(x.name))) { diff.push({ kind: `Spell จาก ${x.label}`, add: x.name }); if (gets.has(norm(x.name)) || [...add.map(s => s.name), ...p.cantrips, ...(p.gifts || [])].some(n => norm(n) === norm(x.name))) { stop.push(`${x.name} ถูกเพิ่มซ้ำ เอาออกจากที่ใดที่หนึ่งก่อน`); continue; } add.push(Object.assign(Object.create(x.data), { always: true })); }
 
   const di = m.choices.findIndex(c => c.id === 'daemonSide'), side = di >= 0 && daemonSpells(db, m.choices[di].c.sc, p.choice[di], m.choices[di].c.level), off = side ? side.off.filter(n => p.on.has(norm(n))) : []; if (off.length) warn.push(offSide(off, side));
 

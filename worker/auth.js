@@ -20,9 +20,11 @@ export async function login(env, u) {
   const q = new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, response_type: 'code', redirect_uri: u.origin + '/auth/callback', scope: 'identify guilds.members.read', state, prompt: 'none' });
   return new Response(null, { status: 302, headers: { Location: 'https://discord.com/oauth2/authorize?' + q, 'Set-Cookie': `hd_state=${nonce}; Max-Age=600; ${COOKIE}` } });
 }
+/** กลับไปที่เว็บที่กดล็อกอินมา */
+export const backWith = (env, h, to = '') => new Response(null, { status: 302, headers: { Location: ((to === 'builder' && env.BUILDER_URL) || (to === 'atlas' && env.ATLAS_URL) || (to === 'dm' && env.DM_URL) || (to === 'hub' && env.HUB_URL) || env.SITE_URL) + '#' + new URLSearchParams(h), 'Set-Cookie': `hd_state=; Max-Age=0; ${COOKIE}`, 'Referrer-Policy': 'no-referrer' } });
 export async function callback(req, env, u) {
   const st = await verify(u.searchParams.get('state'), env.SESSION_SECRET, 'state');
-  const back = h => new Response(null, { status: 302, headers: { Location: ((st?.to === 'builder' && env.BUILDER_URL) || (st?.to === 'atlas' && env.ATLAS_URL) || (st?.to === 'dm' && env.DM_URL) || (st?.to === 'hub' && env.HUB_URL) || env.SITE_URL) + '#' + new URLSearchParams(h), 'Set-Cookie': `hd_state=; Max-Age=0; ${COOKIE}`, 'Referrer-Policy': 'no-referrer' } });
+  const back = h => backWith(env, h, st?.to);
   const ck = /(?:^|;\s*)hd_state=([a-zA-Z0-9]+)/.exec(req.headers.get('Cookie') || '');
   if (!st || !ck || ck[1] !== st.nonce) return back({ err: 'state' });
   if (!u.searchParams.get('code')) return back({ err: 'cancel' });

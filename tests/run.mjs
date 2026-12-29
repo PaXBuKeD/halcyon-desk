@@ -180,6 +180,15 @@ await t('Character Builder: กรอก Sheet ว่างที่แชร์
 await t('ล็อกอินจาก Character Builder แล้วกลับไปหน้าเดิม ปลายทางอื่นไม่ได้', async () => {
   env.BUILDER_URL = 'https://site.test/builder/'; env.DM_URL = 'https://site.test/dm/'; env.HUB_URL = 'https://site.test/hub/'; for (const [to, want] of [['builder', 'https://site.test/builder/#'], ['dm', 'https://site.test/dm/#'], ['hub', 'https://site.test/hub/#'], ['https://evil.test', env.SITE_URL + '#']]) { const a = await worker.fetch(new Request('https://w.test/auth/login?n=q&to=' + encodeURIComponent(to)), env), st = new URL(a.headers.get('Location')).searchParams.get('state'), r = await worker.fetch(new Request('https://w.test/auth/callback?code=1&state=' + encodeURIComponent(st), { headers: { Cookie: a.headers.get('Set-Cookie').split(';')[0] } }), env); assert(r.headers.get('Location').startsWith(want)); }
 });
+await t('Discord ไม่ตอบตอนล็อกอิน: กลับเว็บเดิมพร้อม err=discord', async () => {
+  const real = globalThis.fetch; globalThis.fetch = async (url, o) => { if (String(url.url || url).includes('discord.com')) throw new Error('network'); return real(url, o); };
+  try { const a = await worker.fetch(new Request('https://w.test/auth/login?n=q&to=dm'), env), st = new URL(a.headers.get('Location')).searchParams.get('state'), r = await worker.fetch(new Request('https://w.test/auth/callback?code=1&state=' + encodeURIComponent(st), { headers: { Cookie: a.headers.get('Set-Cookie').split(';')[0] } }), env); assert.equal(r.status, 302); assert.equal(r.headers.get('Location'), 'https://site.test/dm/#err=discord'); }
+  finally { globalThis.fetch = real; }
+});
+await t('เมนูของ DM: ลิงก์ต้องถูกแทนค่าแล้ว และ Downtime ที่ส่งให้ Avrae เป็นจำนวนเต็ม', async () => {
+  const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'); assert(src.includes('`<nav><a href="${LINKS.dm}rebuild/">'));
+  const { commandsOf } = await import('../js/counters.js'); assert.match(JSON.stringify(commandsOf([], { name: 'A', dt: 12.5 })), /DT\|12(?!\.)/);
+});
 await t('Rebuild: ส่งคำขอ ส่งกลับ ผ่าน เขียน Sheet ตอนผ่านเท่านั้น เดือนละครั้ง และสิทธิ์ถูกคน', async () => {
   env.REBUILD_DB = 'remakes'; env.LIVE = 'on'; const f = files[ID('a')], m = f.cells['v2.1'], cls0 = m.T5, info0 = await req(`/chars/${T(1)}`, { as: 'u1' }), s = info0.sheet, L = s.level, st = { levels: Array.from({ length: L }, () => ({ cls: 'Fighter' })), name: '😀'.repeat(3000) }, url = `/chars/${T(1)}/rebuild`, go = (body, o = {}) => req(url, { as: 'u1', method: 'POST', body, ...o });
   assert.equal((await go({ act: 'send', data: { st } }, { as: 'u2' })).error, 'forbidden'); assert.equal((await go({ act: 'send', data: { st: { levels: [] } } })).error, 'rebuild_level'); assert.equal((await req('/rebuilds', { as: 'u1' })).error, 'forbidden');

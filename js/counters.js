@@ -153,7 +153,7 @@ const fold = c => [c.name, c.max, { short: 's', long: 'l', none: 'n' }[c.reset] 
 export const LIMIT = 1900; // Discord ให้ 2,000 ตัวอักษรต่อข้อความถ้าไม่มี Nitro
 /** → ข้อความที่คัดลอกไปวางใน Discord ปกติข้อความเดียว ยาวเกินแบ่งเป็น 1/2, 2/2 / บรรทัด: ชื่อ|จำนวน|คืนเมื่อ (s l n, + = ได้ 1 ตอน Short Rest, เต๋า = คืนเท่านั้น, =N = ตั้งเป็น N) */
 export function commandsOf(list, s, prefix = '!') {
-  const lines = list.map(fold); if (s.dt != null) lines.push(`DT|${s.dt}`); const parts = [[]]; let n = 40 + s.name.length;
+  const lines = list.map(fold); if (s.dt != null) lines.push(`DT|${Math.floor(s.dt)}`); const parts = [[]]; let n = 40 + s.name.length;
   for (const x of lines) { if (n + x.length + 1 > LIMIT) { parts.push([]); n = 40 + s.name.length; } parts[parts.length - 1].push(x); n += x.length + 1; }
   return parts.map((p, i) => [`${prefix}hcc set ${i + 1}/${parts.length} ${clean(s.name)}`, ...p].join('\n'));
 }
