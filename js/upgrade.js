@@ -101,7 +101,7 @@ function guessAttack(a, s, d) {
  * → { changes: ช่องใน v2.1/Additional/Inventory, attack: แถวใหม่, gear: แถวใหม่, rows: ตารางก่อน/หลัง, warn, st, d }
  */
 export function upgradePlan(db, s, names = { attack: db.campaign.attacks, gear: db.campaign.gear }) {
-  const warn = [...s.info], base = stateOf(db, s), st = base.st, d = base.d, changes = [], set = (cell, to, more = {}) => { if (to === null || to === undefined || (text(to) === '' && !more.force)) return; const v = typeof to === 'number' ? to : String(to).slice(0, 500); const { force, ...rest } = more; changes.push({ cell, from: null, to: v, ...rest }); }, M = (a, to, more) => set('v2.1!' + a, to, more), old = a => at(s.raw['v2.1'], a);
+  const warn = [...s.info], base = stateOf(db, s), st = base.st, d = base.d, changes = [], set = (cell, to, more = {}) => { if (to === null || to === undefined || (text(to) === '' && !more.force)) return; const v = typeof to === 'number' ? to : String(to).slice(0, 20000); const { force, ...rest } = more; changes.push({ cell, from: null, to: v, ...rest }); }, M = (a, to, more) => set('v2.1!' + a, to, more), old = a => at(s.raw['v2.1'], a);
   if (!d) return { stop: ['อ่าน Class ของตัวละครไม่ออก'], changes: [], rows: [], warn, attack: [], gear: [], own: [], st, d };
   if (s.speciesVersion) st.species.version = s.speciesVersion; const D = R.derive(db, st), P = build21Payload(db, st, D, null), V = P.cells['v2.1'], N = P.notes['v2.1'] || {}, on = s.oldNotes || {};
   M('C6', s.name); M('AE5', s.player); M('T5', classString(db, st, D) || s.cls); M('T7', s.species); M('AJ11', s.background); M('AJ28', s.alignment); M('AE7', s.dt ?? 0); if (['1', 'true', '◉'].includes(text(s.inspiration).toLowerCase())) M('H11', 1);

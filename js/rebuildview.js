@@ -49,11 +49,13 @@ export async function rebuildView(box, r, path, db, id, me, desk = '') {
     ${me?.dm && desk ? `<p><a class="btnlink main" href="${esc(desk)}">ตรวจคำขอนี้ในเว็บ DM</a></p>` : me?.dm ? `<section class="link"><h2>ผลการตรวจ (DM)</h2><label>ข้อความถึงผู้เล่น (ต้องเขียนถ้าส่งกลับ)<textarea id="msg" rows="3" maxlength="1500">${esc(wait.msg || '')}</textarea></label><p class="two"><button class="main" data-r="approve"${busy || p.stop.length || !r.editor ? ' disabled' : ''}>${busy ? 'กำลังทำ…' : 'ผ่าน แล้วเขียนลง Sheet'}</button><button data-r="return"${busy ? ' disabled' : ''}>ส่งกลับให้แก้</button></p>${q.waive ? '<p class="wrn">กดผ่าน = ยกเว้นกฎเดือนละ 1 ครั้งให้ครั้งนี้</p>' : ''}</section>` : ''}`;
   }
   const kept = k => { const a = ['lines', 'feats', 'langs', 'tools', 'spells'].filter(n => k?.[n]?.length).map(n => `<li>${KIND[n][0].replace(/ที่ไม่มีในตัวใหม่|เดิม/g, '').trim()}: ${k[n].map(x => esc(n === 'tools' ? x.split('|')[1] : x)).join(', ')}</li>`); return a.length ? `<h3>เก็บไว้จากการเล่น</h3><ul>${a.join('')}</ul>` : ''; };
+  /** ข้อมูลที่ทำค้างไว้หรือคำขอเสีย: ยังทิ้งหรือยกเลิกได้ ไม่ใช่เปิดหน้าไม่ได้เลย */
+  const tried = (f, way) => { try { return f(); } catch (e) { console.error(e); return `<section class="link warn"><h2>อ่านข้อมูล Rebuild ที่ทำไว้ไม่ได้</h2><p>Sheet เดิมไม่เปลี่ยน ถ้าโหลดหน้าใหม่แล้วยังไม่ได้ ให้เริ่มใหม่</p>${errBox()}${way}</section>`; } };
   function draw() {
     const y = scrollY, st = mem.get(KEY); let h = '';
     if (last) h += `<section class="link okbox"><h2>${esc(last.title)}</h2>${last.text || ''}${last.post ? postBox(last, r.char) : ''}</section>`;
     if (last?.end) { swap(box, h); return; }
-    if (info.req?.status === 'รอตรวจ') h += wait(); else if (!info.can) h += '<section class="empty"><h2>Rebuild ได้เฉพาะเจ้าของตัวละคร</h2></section>'; else if (st?.rebuild && Array.isArray(st.levels)) h += draft(st); else h += intro();
+    if (info.req?.status === 'รอตรวจ') h += tried(wait, `<p><button data-r="cancel"${busy ? ' disabled' : ''}>ยกเลิกคำขอ</button></p>`); else if (!info.can) h += '<section class="empty"><h2>Rebuild ได้เฉพาะเจ้าของตัวละคร</h2></section>'; else if (st?.rebuild && Array.isArray(st.levels)) h += tried(() => draft(st), '<p><button data-r="drop">ทิ้งที่ทำไว้แล้วเริ่มใหม่</button></p>'); else h += intro();
     swap(box, h); scrollTo(0, y);
   }
   const begin = st => { out = false; if (!st) { err = 'อ่าน Class จาก Sheet ไม่ออก แก้ช่อง Class & Level ใน Sheet ก่อน เช่น Life Cleric 5'; return draw(); } st.rebuild = { level: s.level, name: s.name, back: location.href }; if (!mem.set(KEY, st)) { err = 'เบราว์เซอร์นี้ไม่ให้เก็บข้อมูล เปิดในหน้าต่างปกติแล้วลองใหม่'; return draw(); } mem.del(KEEP); build(); };

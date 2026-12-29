@@ -18,7 +18,7 @@ const name = (a, b) => a.label.localeCompare(b.label), sortsBy = cp => [{ label:
 export function shopView(box, r, path, db) {
   const good = id => priced(goodAt(id), isCrafter(s));
   let s = r.sheet, cart = [], busy = false, last = null, sig = stamp(s), old = draft.load('shop', path, sig); dirty = false; // cart = [{ act, id, qty }]
-  if (old?.data) { cart = old.data.filter(l => Number.isInteger(l?.qty) && (l.act === 'buy' ? good(l.id) : s.items.some(i => cellOf(i) === l.id))); if (!cart.length) old = null; }
+  if (old && !old.stale && !Array.isArray(old.data)) old = null; if (old?.data) { cart = old.data.filter(l => Number.isInteger(l?.qty) && (l.act === 'buy' ? good(l.id) : s.items.some(i => cellOf(i) === l.id))); if (!cart.length) old = null; }
   const dlg = document.querySelector('#dlg'), canSave = r.char.can && r.editor && r.live;
   const own = id => s.items.find(i => cellOf(i) === id), of = act => cart.filter(l => l.act === act), nameOf = l => (l.act === 'buy' ? good(l.id).name : own(l.id).name), maxOf = l => (l.act === 'buy' ? MAX_QTY : Math.min(MAX_QTY, own(l.id).qty));
   const plan = notes => tradePlan(s, cart, notes), lineCp = l => tradePlan({ ...s, coins: {}, money: {} }, [l]).lines[0]?.cp || 0;

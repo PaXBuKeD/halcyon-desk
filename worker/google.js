@@ -73,7 +73,7 @@ const SUM = /^=[\d\s.,()+*/-]+$/;
 const CELL = /^(v2\.1|Additional|Inventory)!([A-Z]{1,2})(\d{1,3})$/;
 export function checkChanges(changes) {
   const ok = c => c && CELL.test(c.cell) && ['string', 'number'].includes(typeof c.to) && (c.from === null || ['string', 'number', 'boolean'].includes(typeof c.from))
-    && (typeof c.to === 'number' ? Number.isFinite(c.to) : c.to.length <= 500) && (c.note === undefined || (typeof c.note === 'string' && c.note.length <= 20000)) && [undefined, 'grey', 'none'].includes(c.fill) && [undefined, true, false].includes(c.head);
+    && (typeof c.to === 'number' ? Number.isFinite(c.to) : c.to.length <= 20000) && (c.note === undefined || (typeof c.note === 'string' && c.note.length <= 20000)) && [undefined, 'grey', 'none'].includes(c.fill) && [undefined, true, false].includes(c.head);
   if (!Array.isArray(changes) || changes.length > 600 || !changes.every(ok) || new Set(changes.map(c => c.cell)).size !== changes.length) bad('bad_cells');
 }
 // เลขแท็บของไฟล์ไม่เปลี่ยน จำไว้ได้ เขียนไม่ผ่านเมื่อไรค่อยถามใหม่

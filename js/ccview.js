@@ -3,7 +3,7 @@ import { stateOf } from './levelup.js';
 import { swap } from './redraw.js';
 import { countersOf, commandsOf, valueOf } from './counters.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const mem = { get(k) { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* เบราว์เซอร์ไม่ให้เก็บ */ } } };
+const mem = { get(k) { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : []; } catch { return []; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* เบราว์เซอร์ไม่ให้เก็บ */ } } };
 const back = c => (c.note?.startsWith('คืนเมื่อ') ? c.note : c.reset === 'none' ? 'ตั้งเอง' : c.reset === 'short' ? 'Short หรือ Long Rest' : `Long Rest${c.by ? ` คืน ${c.by}` : c.to ? ` กลับเป็น ${c.to}` : ''}${c.plus1 ? ' / Short Rest คืน 1' : ''}`);
 
 export function ccView(box, r, db, id, dm) {

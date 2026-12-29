@@ -5,7 +5,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const sg = n => (n == null || n === '' ? '–' : Number(n) >= 0 ? '+' + Number(n) : String(n).replace('-', '−')), MAX = 8, KEY = 'hd_party';
 const WHY = { beyond: 'ใช้ D&D Beyond เว็บนี้อ่านไม่ได้', no_link: 'ยังไม่มีลิงก์ Sheet ในทะเบียน', not_21: 'Sheet รุ่นเก่า เว็บนี้อ่านไม่ได้', no_char: 'ไม่พบในทะเบียน' };
 export async function partyView(app, still, ids) {
-  let on = ids, got = new Map(), find = '', busy = false, msg = ''; if (!on.length) try { on = JSON.parse(localStorage.getItem(KEY)) || []; } catch { on = []; }
+  let on = ids, got = new Map(), find = '', busy = false, msg = ''; if (!on.length) try { on = JSON.parse(localStorage.getItem(KEY)); } catch { /* */ } if (!Array.isArray(on)) on = [];
   const { list } = await call('GET', '/chars'); if (!still()) return; const by = new Map(list.map(c => [c.thread, c])); on = [...new Set(on)].filter(x => by.has(x)).slice(0, MAX);
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(on)); } catch { /* */ } history.replaceState(null, '', '#/party' + (on.length ? '/' + on.join(',') : '')); };
   const read = async all => {
