@@ -65,6 +65,10 @@
 - `writeCells` ใน `worker/google.js` อ่านค่าปัจจุบันก่อนเขียนทุกครั้ง ถ้าค่าไม่ตรงกับที่หน้าเว็บเห็น หรือช่องนั้นเป็นสูตร จะไม่เขียนเลยสักช่อง
 - กฎ Rest: `js/rest.js` หน้าจอ: `js/restview.js` ช่องที่ Rest แตะได้อยู่ที่ `REST` ใน `worker/worker.js`
 - อัปเวล: `js/levelup.js` อ่าน Sheet กลับเป็นข้อมูลตัวละครแล้วคิดช่องที่ต่าง / `js/levelasks.js` สิ่งที่ต้องเลือก / `js/levelview.js` หน้าจอ / `js/leveltext.js` โพสต์ของ Tally / ช่องที่เขียนได้อยู่ที่ `LEVEL` ใน `worker/worker.js`
+- จำที่เลือกค้างไว้: `js/draft.js` เก็บใน localStorage 14 วัน ใช้ได้เมื่อ Sheet ยังเหมือนเดิม (อัปเวล, Rest, ร้านค้า)
+- ประวัติและย้อนกลับ: `worker/history.js` (ตาราง `desk_log` ใน D1) `js/historyview.js` จดทุกการบันทึกผ่านเว็บ ย้อนได้เฉพาะครั้งล่าสุดและเมื่อทุกช่องยังไม่ถูกแก้ต่อ
+- สรุปปาร์ตี้ของ DM: `#/party` `js/partyview.js` อ่านตัวละ 1 คำขอผ่าน `/party?ids=`
+- ล็อกอิน: DM อยู่ได้ 1 วัน (`DM_DAYS` ใน `worker/auth.js`) ผู้เล่น 7 วัน มีผลกับทุกเว็บที่ใช้ Worker นี้
 - แท็บ Avrae: `js/counters.js` หาความสามารถที่ใช้ได้จำกัดครั้งจากข้อความในหนังสือ (ข้อที่อ่านไม่ได้อยู่ใน `TABLE`, `POOL`, `FIX`) / `js/ccview.js` หน้าจอ เห็นเฉพาะเจ้าของตัวละครและ DM (`seesCC` ใน `js/app.js`) / `avrae/hcc.txt` โค้ดของคำสั่ง `!hcc` แก้แล้วต้องวางใหม่ใน Avrae เอง / เทสต์ `node tests/counters.mjs`
 - ร้านค้า: `js/trade.js` คิดราคา เงิน และช่องที่เขียน ใช้ร่วมกันทั้งเว็บและ Worker / `js/shopview.js` หน้าจอ / `worker/discord.js` โพสต์
 - ราคา: `js/prices.js` สร้างด้วย `node scripts/prices.mjs` รันใหม่เมื่อ R04 หรือรายชื่อ Spell ของแคมเปญเปลี่ยน

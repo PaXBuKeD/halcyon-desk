@@ -118,6 +118,30 @@ export async function writeCells(env, id, changes, own) {
   try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); throw e; }
   return { n: changes.length };
 }
+const LOOK = 'note,userEnteredValue,userEnteredFormat(backgroundColor,backgroundColorStyle,textFormat(bold,foregroundColor,foregroundColorStyle))', letter = n => { let t = ''; while (n > 0) { n--; t = String.fromCharCode(65 + n % 26) + t; n = Math.floor(n / 26); } return t; };
+/** ค่า Note และสีของช่องตอนนี้ ไว้ย้อนกลับ อ่านแท็บละกรอบเดียวที่คลุมทุกช่อง จึงเป็น 1 คำขอเสมอ → Map ช่อง: { v, note, fmt } */
+export async function snapshot(env, id, cells) {
+  const box = {}; for (const c of cells) { const [, tab, col, row] = CELL.exec(c) || bad('bad_cells'), k = colNum(col), b = (box[tab] ||= [k, +row, k, +row]); box[tab] = [Math.min(b[0], k), Math.min(b[1], +row), Math.max(b[2], k), Math.max(b[3], +row)]; }
+  const j = await g(env, `${S(id)}?${q(Object.entries(box).map(([t, b]) => `${t}!${letter(b[0])}${b[1]}:${letter(b[2])}${b[3]}`))}&fields=${encodeURIComponent(`sheets(properties.title,data(startRow,startColumn,rowData.values(${LOOK})))`)}`), want = new Set(cells), out = new Map(cells.map(c => [c, {}]));
+  for (const s of j.sheets || []) for (const d of s.data || []) (d.rowData || []).forEach((r, y) => (r.values || []).forEach((v, x) => { const c = `${s.properties.title}!${letter((d.startColumn || 0) + x + 1)}${(d.startRow || 0) + y + 1}`; if (want.has(c)) out.set(c, { v: v.userEnteredValue, note: v.note, fmt: v.userEnteredFormat }); }));
+  return out;
+}
+/** สิ่งที่ต้องจำเพื่อย้อนกลับ: ค่าก่อนเขียน กับค่าที่เขียนไป (ไว้ตรวจว่ายังไม่มีใครแก้ต่อ) */
+export const undoCells = (snap, changes) => changes.map(c => ({ cell: c.cell, to: c.to, ...(c.note !== undefined ? { note: c.note } : {}), ...(c.fill ? { fill: 1 } : {}), ...(c.head !== undefined ? { head: 1 } : {}), was: snap.get(c.cell) }));
+/** คืนค่าก่อนเขียนทุกช่องในคำขอเดียว มีช่องไหนถูกแก้ต่อแล้ว = ไม่แตะเลยสักช่อง */
+export async function restore(env, id, list) {
+  const now = await snapshot(env, id, list.map(c => c.cell)), val = v => (v ? v.formulaValue ?? v.stringValue ?? v.numberValue ?? v.boolValue ?? '' : ''), flat = t => String(t ?? '').replace(/\r/g, '').trim();
+  const moved = list.filter(c => { const n = now.get(c.cell); return !same(val(n.v), c.to) || (c.note !== undefined && flat(n.note) !== flat(c.note)); }); if (moved.length) throw new Err(409, 'undo_changed', { cells: moved.map(c => ({ cell: c.cell })) });
+  const gid = await tabIds(env, id), requests = list.map(c => {
+    const [, tab, col, row] = CELL.exec(c.cell), w = c.was || {}, f = w.fmt || {}, cell = { userEnteredValue: w.v || {} }, fields = ['userEnteredValue'], fmt = {}; if (gid[tab] === undefined) bad('not_21', 409);
+    if (c.note !== undefined) { cell.note = w.note || ''; fields.push('note'); }
+    if (c.fill) { fields.push('userEnteredFormat.backgroundColor', 'userEnteredFormat.backgroundColorStyle'); if (f.backgroundColor) fmt.backgroundColor = f.backgroundColor; if (f.backgroundColorStyle) fmt.backgroundColorStyle = f.backgroundColorStyle; }
+    if (c.head) { fields.push('userEnteredFormat.textFormat.bold', 'userEnteredFormat.textFormat.foregroundColor', 'userEnteredFormat.textFormat.foregroundColorStyle'); if (f.textFormat) fmt.textFormat = f.textFormat; }
+    if (Object.keys(fmt).length) cell.userEnteredFormat = fmt;
+    return { updateCells: { rows: [{ values: [cell] }], fields: fields.join(','), start: { sheetId: gid[tab], rowIndex: +row - 1, columnIndex: colNum(col) - 1 } } };
+  });
+  try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); throw e; }
+}
 /** ชื่อแท็บของไฟล์เปลี่ยน (อัปเดต Sheet เก่า) ต้องถามเลขแท็บใหม่ */
 export const forgetTabs = id => IDS.delete(id);
 const MAKER = 'halcyonMaker';

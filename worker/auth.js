@@ -14,6 +14,8 @@ export async function verify(t, secret, use) {
 }
 const UA = { 'User-Agent': 'DiscordBot (https://github.com/PaXBuKeD/halcyon-desk, 1.0)' };
 const COOKIE = 'Path=/auth; HttpOnly; Secure; SameSite=Lax';
+/** DM ล็อกอินใหม่ทุกวัน ผู้เล่นทุก 7 วัน */
+export const DM_DAYS = 1;
 export async function login(env, u) {
   const nonce = b64(crypto.getRandomValues(new Uint8Array(18))).replace(/[^a-zA-Z0-9]/g, 'x');
   const state = await sign({ use: 'state', nonce, n: String(u.searchParams.get('n') || '').replace(/[^a-z0-9]/gi, '').slice(0, 40), to: ['builder', 'atlas', 'dm', 'hub'].includes(u.searchParams.get('to')) ? u.searchParams.get('to') : '', exp: Date.now() + 6e5 }, env.SESSION_SECRET);
@@ -35,7 +37,8 @@ export async function callback(req, env, u) {
   const mr = await fetch(`https://discord.com/api/v10/users/@me/guilds/${env.GUILD_ID}/member`, { headers: { ...UA, Authorization: 'Bearer ' + access_token } });
   if (!mr.ok) { const j = await mr.json().catch(() => ({})); return back({ err: j.code === 10004 || j.code === 10007 ? 'not_member' : 'discord' }); }
   const m = await mr.json(), d = m.user;
+  const dm = !!env.DM_ROLE_ID && (m.roles || []).includes(env.DM_ROLE_ID);
   const token = await sign({ use: 'session', uid: d.id, name: m.nick || d.global_name || d.username, avatar: d.avatar ? `https://cdn.discordapp.com/avatars/${d.id}/${d.avatar}.png?size=64` : '',
-    dm: !!env.DM_ROLE_ID && (m.roles || []).includes(env.DM_ROLE_ID), exp: Date.now() + 7 * 864e5 }, env.SESSION_SECRET);
+    dm, exp: Date.now() + (dm ? DM_DAYS : 7) * 864e5 }, env.SESSION_SECRET);
   return back({ token, n: st.n });
 }

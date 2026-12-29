@@ -1,5 +1,6 @@
 import { call, login, logout, takeLogin, DEMO } from './api.js';
 import { LINKS } from './config.js';
+import { postBox } from './postbox.js';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const sg = n => (n == null || n === '' ? '–' : Number(n) >= 0 ? '+' + Number(n) : String(n).replace('-', '−'));
@@ -9,7 +10,7 @@ addEventListener('formulas', e => toast(e.detail, 9000));
 let me = null, note = takeLogin(), find = '', turn = 0, guard = () => false, last = location.hash;
 
 function top() {
-  $('#top').innerHTML = `<a class="hub" href="https://paxbuked.github.io/halcyon/">← เว็บทั้งหมด</a><a class="mark" href="#/">Halcyon <b>Desk</b></a><span class="beta">Beta</span>${me?.dm ? `<nav><a href="${LINKS.dm}rebuild/">เว็บ DM<span id="rq"></span></a></nav>` : ''}<div class="who">${me ? `${me.avatar ? `<img src="${href(me.avatar)}" alt="">` : ''}<span>${esc(me.name)}${me.dm ? ' <em>DM</em>' : ''}</span>${DEMO ? '' : '<button class="ghost sm" data-do="logout">ออกจากระบบ</button>'}` : '<button class="main sm" data-do="login">เข้าสู่ระบบด้วย Discord</button>'}</div><p class="betabar">Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug <a href="${LINKS.bugs}" target="_blank" rel="noopener">รายงานได้เสมอใน Discord</a></p>${DEMO ? '<p class="demo">โหมดทดลอง: ตัวละครในหน้านี้เป็นตัวสมมติ</p>' : ''}`;
+  $('#top').innerHTML = `<a class="hub" href="https://paxbuked.github.io/halcyon/">← เว็บทั้งหมด</a><a class="mark" href="#/">Halcyon <b>Desk</b></a><span class="beta">Beta</span>${me?.dm ? `<nav><a href="#/party">สรุปปาร์ตี้</a><a href="${LINKS.dm}rebuild/">เว็บ DM<span id="rq"></span></a></nav>` : ''}<div class="who">${me ? `${me.avatar ? `<img src="${href(me.avatar)}" alt="">` : ''}<span>${esc(me.name)}${me.dm ? ' <em>DM</em>' : ''}</span>${DEMO ? '' : '<button class="ghost sm" data-do="logout">ออกจากระบบ</button>'}` : '<button class="main sm" data-do="login">เข้าสู่ระบบด้วย Discord</button>'}</div><p class="betabar">Beta ใช้ได้แต่อาจมี Bug ถ้าพบ Bug <a href="${LINKS.bugs}" target="_blank" rel="noopener">รายงานได้เสมอใน Discord</a></p>${DEMO ? '<p class="demo">โหมดทดลอง: ตัวละครในหน้านี้เป็นตัวสมมติ</p>' : ''}`;
 }
 const err = e => `<section class="empty"><h2>${esc(e.message)}</h2><p><button data-do="again">ลองใหม่</button> <a href="#/">ตัวละครทั้งหมด</a></p></section>`;
 
@@ -62,7 +63,7 @@ const seesCC = c => DEMO || !!(me?.dm || c?.mine); // แท็บ Avrae: เจ
 const head = (r, tab, url) => { const { char: c, sheet: s } = r, img = s?.img || c.img;
   return `<p class="back"><a href="#/">◀ ตัวละครทั้งหมด</a></p><header class="hero">${img ? `<img src="${href(img)}" alt="ภาพของ ${esc(c.name)}" referrerpolicy="no-referrer">` : ''}<div><h1>${esc(s?.name || c.name)}</h1><p>${s ? [s.cls, s.species, s.background].filter(Boolean).map(esc).join(' / ') : esc(c.cls)}</p><p class="mut">${esc(c.player)}${s ? ` / Level ${s.level ?? '–'}` : ''}${c.test ? ` / ${esc(c.name)}` : ''}</p><p class="out">${c.link ? `<a href="${href(c.link)}" target="_blank" rel="noopener">เปิด Sheet</a>` : ''}${c.threadUrl ? `<a href="${href(c.threadUrl)}" target="_blank" rel="noopener">เปิด thread</a>` : ''}${(c.mine || me?.dm) && c.thread && tab !== 'card' && !DEMO ? `<a href="${url}/card">แก้ไขหัวโพสต์และลิงก์ Sheet</a>` : ''}</p></div></header>${s ? `<nav class="tabs" aria-label="ส่วนของตัวละคร"><a href="${url}"${tab ? '' : ' aria-current="page"'}>ภาพรวม</a><a href="${url}/rest"${tab === 'rest' ? ' aria-current="page"' : ''}>Rest</a><a href="${url}/shop"${tab === 'shop' ? ' aria-current="page"' : ''}>ร้านค้า</a><a href="${url}/level"${tab === 'level' ? ' aria-current="page"' : ''}>อัปเวล</a><a href="${url}/rebuild"${tab === 'rebuild' ? ' aria-current="page"' : ''}>Rebuild <small>Beta</small></a>${seesCC(c) ? `<a href="${url}/avrae"${tab === 'avrae' ? ' aria-current="page"' : ''}>Avrae</a>` : ''}</nav>` : ''}`; };
 /** สลับแท็บภายใน 1 นาทีไม่ต้องอ่าน Sheet ใหม่ / บันทึก สลับไปหน้าต่างอื่นแล้วกลับมา หรือกดลองใหม่ = อ่านใหม่เสมอ (ตอนบันทึก Worker เทียบกับ Sheet จริงอยู่แล้ว) */
-let memo = null; for (const [t, k] of [[window, 'wrote'], [document, 'visibilitychange']]) t.addEventListener(k, () => { memo = null; });
+let undone = null, memo = null; for (const [t, k] of [[window, 'wrote'], [document, 'visibilitychange']]) t.addEventListener(k, () => { memo = null; });
 async function readChar(path, fresh) {
   if (!fresh && memo?.path === path && Date.now() - memo.at < 60000) return memo.r;
   const r = await call('GET', path + (fresh ? '?fresh' : '')); memo = { path, r, at: Date.now() }; return r;
@@ -94,15 +95,17 @@ async function char(n, id, tab, test, fresh) {
   $('#app').innerHTML = `${head(r, '', url)}
   ${c.clash ? '<section class="link warn"><h2>Sheet นี้ผูกกับผู้เล่นมากกว่า 1 คนในทะเบียน</h2><p>ดูได้อย่างเดียวจนกว่า DM จะแก้ทะเบียน</p></section>' : ''}
   ${why ? `<section class="link warn"><h2>${why[0]}</h2><p>${why[1]}</p>${['not_21', 'upgrade_busy'].includes(problem) && c.can && !DEMO ? `<p><a class="btnlink main" href="${url}/upgrade">${problem === 'not_21' ? 'อัปเดตเป็น GSheet 2.1' : 'ทำต่อหรือย้อนกลับ'}</a></p>` : ''}</section>` : ''}
-  ${c.can && (problem === 'sheet_private' || (s && !r.editor)) ? share(r) : ''}${s && r.editor && c.can ? '<p class="good">✓ Sheet เชื่อมกับ Tally แล้ว</p>' : ''}${s ? sheetView(s) : ''}${s && r.upgraded && c.can ? `<p class="mut">Sheet นี้อัปเดตมาจากรุ่นเก่า <a href="${url}/upgrade">ย้อนกลับไปใช้ Sheet เก่า</a></p>` : ''}`; title(); if (s && c.can) warm();
+  ${c.can && (problem === 'sheet_private' || (s && !r.editor)) ? share(r) : ''}${s && r.editor && c.can ? '<p class="good">✓ Sheet เชื่อมกับ Tally แล้ว</p>' : ''}${s ? sheetView(s) : ''}${s && r.upgraded && c.can ? `<p class="mut">Sheet นี้อัปเดตมาจากรุ่นเก่า <a href="${url}/upgrade">ย้อนกลับไปใช้ Sheet เก่า</a></p>` : ''}${s && (c.mine || me?.dm) && !DEMO ? '<section id="hist"></section>' : ''}`; title();
+  if ($('#hist')) import('./historyview.js').then(w => w.historyView($('#hist'), c, path, r.editor, () => n === turn, (x, was) => { memo = null; undone = { url, title: was.title, post: x.post || null, w }; go(); })).catch(e => console.error(e));
+  if (undone) { const x = undone; undone = null; if (x.url === url) { const d = document.createElement('div'), show = () => { d.innerHTML = x.w.undoneBox(x, c); }; show(); d.onclick = async e => { if (await postBox.click(e, x, d)) show(); }; $('#app .hero').after(d); scrollTo(0, 0); } } if (s && c.can) warm();
 }
 async function go(fresh) {
   const n = ++turn, h = location.hash, at = /^#\/(c\/(\d{15,22})|t\/([\w-]{20,80}))(?:\/(rest|shop|level|rebuild|upgrade|avrae|card))?$/.exec(h); guard = () => false; document.title = 'Halcyon Desk';
   if (h === '#/rebuilds' || h === '#/setup') return location.replace(LINKS.dm + (h === '#/setup' ? 'system/' : 'rebuild/')); // ย้ายไปเว็บ DM แล้ว
   if (note) { toast(note); note = ''; }
   if (!me) { $('#app').innerHTML = `<section class="hello"><h1>จัดการตัวละครของคุณในที่เดียว</h1><p>เข้าสู่ระบบด้วย Discord เพื่อเปิดตัวละครจากทะเบียนของ The Halcyon Chronicles</p><button class="main" data-do="login">เข้าสู่ระบบด้วย Discord</button></section>`; return; }
-  $('#app').innerHTML = '<p class="load">กำลังอ่านข้อมูล…</p>';
-  try { await (at ? char(n, at[2] || at[3], at[4], !!at[3], fresh) : home(n)); } catch (e) { if (n !== turn) return; if (e.code === 'login') { me = null; top(); return go(); } if (!e.code) console.error(e); $('#app').innerHTML = err(e); }
+  $('#app').innerHTML = '<p class="load">กำลังอ่านข้อมูล…</p>'; $('#app').onclick = null;
+  try { const p = /^#\/party(?:\/([\d,]*))?$/.exec(h); if (p && me.dm) { document.title = 'สรุปปาร์ตี้ · Halcyon Desk'; await (await import('./partyview.js')).partyView($('#app'), () => n === turn, (p[1] || '').split(',').filter(Boolean)); return; } await (at ? char(n, at[2] || at[3], at[4], !!at[3], fresh) : home(n)); } catch (e) { if (n !== turn) return; if (e.code === 'login') { me = null; top(); return go(); } if (!e.code) console.error(e); $('#app').innerHTML = err(e); }
 }
 document.addEventListener('click', async e => {
   const c = e.target.closest('[data-copy]'), d = e.target.closest('[data-do]')?.dataset.do;

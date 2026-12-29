@@ -9,3 +9,8 @@ export function levelText({ name, from, to, level, hpWas, hp, dt, picks }, plain
   if (t.length + end.length > 1900) t = t.slice(0, 1840 - end.length).replace(/\n[^\n]*$/, '') + '\n… ดูรายละเอียดที่เหลือใน Sheet';
   return t + end;
 }
+/** ย้อนกลับการซื้อขายหรืออัปเวล r = แถวใน desk_log */
+export function undoText(name, r, plain) {
+  const L = JSON.parse(r.rows).slice(0, 12).map(x => `• ${plain(x, 200)}`), top = `↩️ **บันทึกการแก้ไข · The Halcyon Society**\nคุณ **${plain(name) || 'สมาชิก'}** ได้ยกเลิกรายการ **${plain(r.title)}**`;
+  const end = '\n\n_Tally คืนค่าในทะเบียนสมาชิกเรียบร้อยแล้ว_'; while (L.length && [top, ...L].join('\n').length + end.length > 1900) L.pop(); return [top, ...L].join('\n') + end;
+}

@@ -9,15 +9,19 @@ import { asksOf, checkAsks } from './levelasks.js';
 import { levelText } from './leveltext.js';
 import { plain } from './trade.js';
 import { postBox } from './postbox.js';
+import * as draft from './draft.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const R05 = 'https://app.notion.com/p/429924cae7f8812d94a1d243510e7821';
-let dirty = false; export const unsaved = () => dirty;
-addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+let dirty = false; export const unsaved = () => dirty && !draft.safe(); // จำไว้ในเครื่องได้ = ออกจากหน้าได้โดยไม่ต้องเตือน
+addEventListener('beforeunload', e => { if (unsaved()) e.preventDefault(); });
 
 export function levelView(box, r, path, db) {
-  let s = r.sheet, base, st = null, cls = '', dt = false, busy = false, last = null, asks = [], plan = null; dirty = false;
+  let s = r.sheet, base, st = null, cls = '', dt = false, busy = false, last = null, asks = [], plan = null, old = null, sig = ''; dirty = false;
   const dlg = document.querySelector('#dlg'), canSave = r.char.can && r.editor && r.live;
   const start = () => { base = stateOf(db, s); s = markAlways(s, base.always); st = null; cls = ''; asks = []; plan = null; dt = false; };
+  /** เปิดของที่เลือกค้างไว้ อ่านไม่ได้ก็เริ่มใหม่ */
+  const resume = () => { sig = draft.sigOf(r.sheet); old = draft.load('level', path, sig); if (!old?.data) return; try { st = old.data.st; cls = old.data.cls; dt = !!old.data.dt && Number(s.dt) >= 10; prune(); checkAsks(asks); } catch (e) { console.error(e); draft.drop('level', path); old = null; start(); } };
+  const keep = () => { if (st) draft.keep('level', path, sig, { st, cls, dt }); };
   /** คำถามบางข้อขึ้นกับคำตอบข้ออื่น จึงคิดใหม่ทุกครั้ง */
   const work = () => { asks = asksOf(db, s, base.st, base.d, st).asks; plan = levelPlan(db, s, base.st, base.d, st); };
   const setClass = c => { cls = c; st = addLevel(base.st, c); work(); draw(); };
@@ -29,8 +33,8 @@ export function levelView(box, r, path, db) {
     return `<section class="link ${ok || last.post.code === 'test_file' ? 'okbox' : 'warn'}"><h2>✓ ${esc(s.name)} เป็น Level ${s.level} แล้ว</h2><p>HP สูงสุด ${last.was ?? '–'} → ${s.hp ?? '–'}</p>${last.should != null && s.hp != null && last.should !== s.hp ? `<p class="wrn">⚠ ตามกฎ HP สูงสุดควรเป็น ${last.should} แต่สูตรใน Sheet ได้ ${s.hp} ส่วนใหญ่เป็นเพราะ Sheet ทำสำเนาไว้ก่อนอัปเดตสูตร หรือได้ HP จากสิ่งที่สูตรไม่ได้นับ เช่น Boon of Fortitude แจ้ง DM ให้ช่วยตรวจ</p>` : ''}${postBox(last, r.char)}<p>พิมพ์ <code>!update</code> ให้ Avrae เพื่อดึงข้อมูลใหม่ แล้วเปิด Sheet ดูอีกครั้งว่าครบ</p></section>`;
   }
   function draw() {
-    const y = scrollY, d = base.d, lvl = s.level || 0; dirty = !!st;
-    const head = `${result()}${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}`;
+    const y = scrollY, d = base.d, lvl = s.level || 0; dirty = !!st; keep();
+    const head = `${result()}${draft.bar(old)}${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}`;
     if (!d || d.level !== lvl) { box.innerHTML = head + '<section class="link warn"><h2>อ่าน Class ไม่ออก</h2><p>ช่อง Class & Level ใน Sheet ต้องมีชื่อ Class และเลข Level ครบทุก Class เช่น Life Cleric 5</p></section>'; return; }
     if (lvl >= 20) { box.innerHTML = head + '<section class="empty"><h2>Level 20 แล้ว</h2><p>อัปต่อไม่ได้</p></section>'; return; }
     const own = classChoices(db, d).filter(c => c.now), must = asks.filter(a => !a.soft), free = asks.filter(a => a.soft), idx = a => asks.indexOf(a), S = plan?.sum, chk = st ? checkAsks(asks) : null, stop = plan?.stop[0], enough = Number(s.dt) >= 10;
@@ -65,19 +69,19 @@ export function levelView(box, r, path, db) {
     dlg.querySelector('#sv').onclick = async ev => {
       if (busy) return; busy = true; const b = ev.target, label = b.textContent; b.disabled = true; b.textContent = 'กำลังบันทึก…';
       try {
-        const was = s.hp, should = plan.sum.hp, n = await save(path, { kind: 'level', from: s.cls, changes: plan.changes, dt, picks: P, hpUp: plan.sum.hp - s.hp }); dirty = false; dlg.close();
+        const was = s.hp, should = plan.sum.hp, n = await save(path, { kind: 'level', from: s.cls, changes: plan.changes, dt, picks: P, hpUp: plan.sum.hp - s.hp }); dirty = false; draft.drop('level', path); old = null; dlg.close();
         if (!n.sheet) { box.innerHTML = SAVED; return; }
-        r = { ...r, sheet: n.sheet }; s = n.sheet; last = { post: n.post, was, should }; start(); draw(); scrollTo(0, 0);
-      } catch (e) { if (!e.code) console.error(e); dlg.querySelector('#se').textContent = e.message + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : '') + (e.code === 'network' ? ' ตรวจใน Sheet และ thread ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); b.disabled = e.code === 'changed'; b.textContent = label; } finally { busy = false; }
+        r = { ...r, sheet: n.sheet }; s = n.sheet; last = { post: n.post, was, should }; start(); sig = draft.sigOf(r.sheet); draw(); scrollTo(0, 0);
+      } catch (e) { if (!e.code) console.error(e); dlg.querySelector('#se').textContent = e.message + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : '') + (e.code === 'network' ? ' ตรวจใน Sheet และ thread ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); draft.relog(e, dlg.querySelector('#se')); b.disabled = e.code === 'changed'; b.textContent = label; } finally { busy = false; }
     };
   }
   box.onclick = async e => {
     if (await postBox.click(e, last, box)) { draw(); return; }
     const b = e.target.closest('[data-l]'); if (!b) return; const k = b.dataset.l;
     if (k === 'cls') { if (b.dataset.c !== cls) setClass(b.dataset.c); } if (k === 'multi') multi(); if (k === 'ask') ask(+b.dataset.i); if (k === 'clear') { asks[b.dataset.i].set([]); prune(); draw(); }
-    if (k === 'reset') { start(); draw(); } if (k === 'review') review();
+    if (k === 'reset') { start(); draft.drop('level', path); old = null; draw(); } if (k === 'review') review();
     if (k === 'info') { const t = b.dataset.t, n = featureNotes(db, st, plan.d), key = x => x.toLowerCase().replace(/[^a-z0-9]/g, ''); info(`<h3>${esc(t)}</h3><pre>${esc(n[key(t)] || n[key(t.replace(/\s*\([^)]*\)$/, ''))] || 'ไม่มีคำอธิบายในข้อมูลของเว็บ ดูในหนังสือ')}</pre>`); }
   };
-  box.onchange = e => { if (e.target.id === 'dt') dt = e.target.checked; };
-  start(); draw();
+  box.onchange = e => { if (e.target.id === 'dt') { dt = e.target.checked; keep(); } };
+  start(); resume(); draw();
 }

@@ -6,22 +6,25 @@ import { loadAll, norm } from './rules/data.js';
 import { crNum, crText } from './rules/wildshape.js';
 import { loadCompanions } from './statblock.js';
 import { openPicker } from './picker.js';
+import * as draft from './draft.js';
 import { spellItem, spellHtml, weaponItem, weaponHtml, beastItem, beastHtml, optionItem, optionHtml, choiceHtml } from './items.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 let db = null, loading = null;
 /** โหลดข้อมูลกฎครั้งแรก (เก็บในเบราว์เซอร์ 7 วัน) */
 export function rules(onStep) {
   if (db) return Promise.resolve(db);
-  loading = loading || fetch(new URL('./rules/campaign.json?v=64', import.meta.url)).then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
+  loading = loading || fetch(new URL('./rules/campaign.json?v=65', import.meta.url)).then(r => r.json()).then(c => loadAll(c, (n, all) => onStep?.(Math.min(99, Math.round(n / all * 100))))).then(loadCompanions).then(d => (db = d));
   loading.catch(() => { loading = null; }); return loading;
 }
 
-let dirty = false; export const unsaved = () => dirty;
-addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+let dirty = false; export const unsaved = () => dirty && !draft.safe(); // จำไว้ในเครื่องได้ = ออกจากหน้าได้โดยไม่ต้องเตือน
+addEventListener('beforeunload', e => { if (unsaved()) e.preventDefault(); });
 
 export function restView(box, r, path, done) {
   dirty = false;
-  const now = stateOf(db, r.sheet); let s = markAlways(r.sheet, now.always), m = restModel(db, s, now.d, now.st.speciesAsk), p = startPick(m), busy = false;
+  const now = stateOf(db, r.sheet); let s = markAlways(r.sheet, now.always), m = restModel(db, s, now.d, now.st.speciesAsk), p = startPick(m), busy = false, sig = draft.sigOf(r.sheet), old = draft.load('rest', path, sig);
+  const pack = () => ({ ...p, on: [...p.on], fill: [...p.fill] }), first = JSON.stringify({ ...pack(), rest: '' });
+  if (old?.data) try { p = { ...p, ...old.data, on: new Set(old.data.on), fill: new Set(old.data.fill) }; restPlan(db, s, m, p); } catch (e) { console.error(e); draft.drop('rest', path); old = null; p = startPick(m); }
   const canSave = r.char.can && r.editor && r.live;
   const same = (a, b) => norm(a) === norm(b), bare = t => t.replace(/^[^:]+:\s*/, '');
   const pickRow = (k, i, label, now, was, sub) => `<div class="pick${same(now, was) ? '' : ' ch'}"><span>${esc(label)}</span><button data-pick="${k}" data-i="${i}"><b>${esc(now || 'ยังไม่ได้เลือก')}</b>${sub ? `<small>${esc(sub)}</small>` : ''}<em>เปลี่ยน</em></button></div>`;
@@ -48,13 +51,13 @@ export function restView(box, r, path, done) {
   const line = d => `<li><small>${esc(d.kind)}</small> ${d.del && !d.add ? 'เอาออก ' : d.add && !d.del ? 'เพิ่ม ' : ''}${d.del ? `<s>${esc(d.del)}</s>` : ''}${d.del && d.add ? ' → ' : ''}${d.add ? `<b>${esc(d.add)}</b>` : ''}</li>`;
   const plan = () => restPlan(db, s, m, p);
   function bar() {
-    const x = plan(), e = box.querySelector('#rb'); dirty = x.changes.length > 0;
+    const x = plan(), e = box.querySelector('#rb'); dirty = x.changes.length > 0; if (JSON.stringify({ ...pack(), rest: '' }) !== first) draft.keep('rest', path, sig, pack()); else draft.drop('rest', path);
     e.innerHTML = x.diff.length ? `<div><b>เปลี่ยน ${x.diff.length} รายการ</b>${x.stop.length ? `<p class="err">${esc(x.stop[0])}</p>` : x.warn.length ? `<p class="wrn">⚠ ${esc(x.warn[0])}${x.warn.length > 1 ? ` และอีก ${x.warn.length - 1} ข้อ` : ''}</p>` : ''}</div><button data-r="reset">คืนค่าเดิม</button><button class="main" data-r="review"${x.stop.length ? ' disabled' : ''}>ตรวจและบันทึก</button>` : '';
     e.hidden = !x.diff.length;
   }
   function draw() {
     const y = scrollY, none = !m.spells && !m.cantrips && !m.mastery && !m.forms && !m.gifts.length && !m.lacking.length && !m.choices.length;
-    box.innerHTML = `${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}
+    box.innerHTML = `${draft.bar(old)}${canSave ? '' : `<section class="link"><h2>ลองเลือกได้ แต่ยังบันทึกไม่ได้</h2><p>${!r.char.can ? 'ตัวละครนี้เป็นของคนอื่น' : !r.live ? 'ช่วง Beta ยังไม่เปิดให้ผู้เล่นบันทึกลง Sheet' : 'แชร์ Sheet ให้ Tally ในแท็บภาพรวมก่อน'}</p></section>`}
     ${!m.known ? '<section class="link warn"><h2>อ่าน Class ไม่ออก</h2><p>ช่อง Class & Level ใน Sheet ต้องมีชื่อ Class และเลข Level เช่น Life Cleric 5</p></section>' : none && !m.manual.length ? `<section class="empty"><h2>ไม่มีอะไรให้เปลี่ยนตอน Rest</h2><p>${m.casters.length ? 'Class นี้เปลี่ยน Spell ได้ตอนขึ้น Level เท่านั้น' : 'Class และ Subclass นี้ไม่มีตัวเลือกที่เปลี่ยนตอน Rest'}</p></section>` : `<div class="seg" role="group" aria-label="ชนิดของ Rest"><button data-r="long" aria-pressed="${p.rest === 'long'}">Long Rest</button><button data-r="short" aria-pressed="${p.rest === 'short'}">Short Rest</button></div>
     ${m.multi ? '<p class="mut">ตัวละครหลาย Class: จำนวน Spell รวมทุก Class ส่วน Spell ของ Class ที่เปลี่ยนตอนขึ้น Level เท่านั้นถูกล็อกไว้</p>' : ''}<div class="cols"><div>${spells()}</div><div>${others()}</div></div>`}<div id="rb" class="rbar" hidden></div>`;
     bar(); scrollTo(0, y);
@@ -88,8 +91,8 @@ export function restView(box, r, path, done) {
     dlg.showModal();
     dlg.querySelector('#sv').onclick = async ev => {
       if (busy) return; busy = true; ev.target.disabled = true; ev.target.textContent = 'กำลังบันทึก…';
-      try { const n = await save(path, { kind: 'rest', changes: x.changes }); dirty = false; dlg.close(); if (!n.sheet) { box.innerHTML = SAVED; return; } done({ ...r, ...n }, x.diff); } catch (e) {
-        dlg.querySelector('#se').textContent = e.message + (e.code === 'network' ? ' ตรวจใน Sheet ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); ev.target.disabled = e.code === 'changed'; ev.target.textContent = 'บันทึกลง Sheet';
+      try { const n = await save(path, { kind: 'rest', changes: x.changes }); dirty = false; draft.drop('rest', path); dlg.close(); if (!n.sheet) { box.innerHTML = SAVED; return; } done({ ...r, ...n }, x.diff); } catch (e) {
+        dlg.querySelector('#se').textContent = e.message + (e.code === 'network' ? ' ตรวจใน Sheet ก่อนกดซ้ำ เพราะอาจบันทึกไปแล้ว' : ''); draft.relog(e, dlg.querySelector('#se')); ev.target.disabled = e.code === 'changed'; ev.target.textContent = 'บันทึกลง Sheet';
       } busy = false;
     };
   }
@@ -98,7 +101,7 @@ export function restView(box, r, path, done) {
     if (g) { p.on.has(g) ? p.on.delete(g) : p.on.add(g); draw(); box.querySelector(`[data-tog="${g}"]`)?.focus({ preventScroll: true }); }
     const f = e.target.closest('[data-fill]')?.dataset.fill; if (f) { p.fill.has(f) ? p.fill.delete(f) : p.fill.add(f); draw(); box.querySelector(`[data-fill="${f}"]`)?.focus({ preventScroll: true }); }
     if (i) info(spellHtml(db, db.spellByName.get(norm(i)))); if (k) choose(k.dataset.pick, k.dataset.i);
-    if (a === 'long' || a === 'short') { p.rest = a; draw(); } if (a === 'reset') { p = { ...startPick(m), rest: p.rest }; draw(); } if (a === 'review') review();
+    if (a === 'long' || a === 'short') { p.rest = a; draw(); } if (a === 'reset') { p = { ...startPick(m), rest: p.rest }; old = null; draw(); } if (a === 'review') review();
   };
   draw();
 }
