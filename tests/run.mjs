@@ -5,7 +5,7 @@ import { parseSheet, sheetId, colNum } from '../js/sheet21.js';
 import { writeCells, syncFormulas } from '../worker/google.js';
 import { VERSION, LATEST } from '../worker/formulas.js';
 import { hash } from '../worker/fhash.js';
-import { tradePlan, tradeText, stamp, pay, coinText, sellInfo, goods, total, customGood, isMagic, listed } from '../js/trade.js';
+import { tradePlan, tradeText, stamp, priced, isCrafter, good, pay, coinText, sellInfo, goods, total, customGood, isMagic, listed } from '../js/trade.js';
 import { TABS, CELLS, GREY_DEMO, grid } from '../js/sample.js';
 let n = 0; const t = async (name, f) => { await f(); n++; console.log('✓', name); };
 const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
@@ -107,6 +107,14 @@ await t('พิมพ์ของเอง: ชื่อไทยและ Diamo
   for (const id of ['พิมพ์เอง|Diamond|0|0', 'พิมพ์เอง|Diamond|-5|0', 'พิมพ์เอง|=IMPORTRANGE|100|0', 'พิมพ์เอง|A|1.5|0', 'พิมพ์เอง|**A**|100|0', 'พิมพ์เอง||100|0', 'พิมพ์เอง|A|100|99999', 'พิมพ์เอง|' + 'A'.repeat(61) + '|100|0']) assert.equal(tradePlan(s, [{ act: 'buy', id, qty: 1 }]).stop, 'bad_item', id);
   assert.equal(tradePlan(s, buy([g('Plate Armor', 100), 1])).stop, 'bad_item'); assert.equal(tradePlan(s, buy([g('Potion of Healing', 100), 1])).stop, 'bad_item'); assert.equal(tradePlan(s, buy([g('Dagger', 200), 1])).stop, ''); assert.equal(listed('Diamond'), 0);
   assert.equal(g('', 100), null); assert.equal(g('A', 0), null); assert.equal(g('A', 1.5), null); assert.equal(isMagic('Bag of Holding'), true); assert.equal(isMagic('Diamond'), false);
+});
+await t('Crafter ลด 20%: ของทั่วไปและของที่พิมพ์เอง ไม่ลด Potion, Scroll, บริการ, Trade Good, อัญมณี และซื้อแล้วขายคืนไม่ได้กำไร', () => {
+  const s0 = maren({ D12: 9000 }), s = { ...s0, lines: [...s0.lines, { cell: 'C80', text: 'Crafter', head: 'FEATS' }] }, cp = (x, id, qty = 1) => -tradePlan(x, [{ act: 'buy', id, qty }]).lines[0].cp;
+  assert(!isCrafter(s0) && isCrafter(s)); assert(isCrafter({ lines: [], cells: { AR60: 'Feat: Alert Feat: Crafter' } })); assert(!isCrafter({ lines: [{ text: 'Faster Crafting' }] })); assert.notEqual(stamp(s0), stamp(s));
+  assert.deepEqual([cp(s0, 'เกราะ|Plate Armor'), cp(s, 'เกราะ|Plate Armor'), cp(s, 'กระสุน|Arrows (20)', 2), cp(s, customGood('ยาแก้ไอ', 1000).id)], [150000, 120000, 160, 800]);
+  for (const id of ['Potion|Potion of Healing', 'Spellcasting Service|Identify', 'Trade Good / Bar|Cow', customGood('Diamond', 30000).id, customGood('Bag of Holding', 50000).id, goods().find(e => e.cat === 'Spell Scroll').id]) assert.equal(cp(s, id), cp(s0, id), id);
+  const p = tradePlan(s, [{ act: 'buy', id: 'อาวุธ|Dagger', qty: 2 }]); assert.match(tradeText('A', p), /ซื้อ Dagger ×2 · −3 GP 2 SP \(ลด 20% จาก Crafter\)/); assert.equal(p.changes.find(c => c.to === 'Dagger') ? after(s, p)['R' + p.changes.find(c => c.to === 'Dagger').cell.slice(11)] : 2, 2);
+  for (const e of goods()) { if (e.service) continue; const back = e.rows.reduce((n, [name, q, cost, w]) => n + (sellInfo({ name, qty: q, cost, raw: [q, cost, w] }).cp || 0) * q, 0); assert(back <= priced(e, true).cp + 1e-6, `${e.id} ซื้อ ${priced(e, true).cp} ขายได้ ${back}`); }
 });
 await t('หยุด: เงินไม่พอ แถวเต็ม ช่องเงินไม่ใช่ตัวเลข ของนอกรายการ จำนวนติดลบ', () => {
   const buy = (id, qty = 1) => [{ act: 'buy', id, qty }], full = Object.fromEntries(['J', 'AA'].flatMap(c => Array.from({ length: 74 }, (_, i) => [c + (3 + i), 'x' + c + i])));

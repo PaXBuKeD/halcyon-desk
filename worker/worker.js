@@ -61,7 +61,7 @@ async function trade(env, id, body, thread, by) {
   if (!Array.isArray(body.log) || !body.log.length) bad('no_change');
   if (body.stamp !== stamp(s)) bad('changed', 409);
   const p = tradePlan(s, body.log, body.notes); if (p.stop) bad(p.stop, 409);
-  await writeNoted(env, id, p.changes, by, { kind: 'trade', title: 'ซื้อขาย', rows: [...p.lines.map(l => `${{ buy: 'ซื้อ', sell: 'ขาย', hire: 'จ้าง' }[l.act]} ${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''} ${l.cp < 0 ? '−' : '+'}${coinText(Math.abs(l.cp))}${l.custom ? ' (พิมพ์เอง)' : ''}`), `เงินเหลือ ${coinText(p.after)}`] });
+  await writeNoted(env, id, p.changes, by, { kind: 'trade', title: 'ซื้อขาย', rows: [...p.lines.map(l => `${{ buy: 'ซื้อ', sell: 'ขาย', hire: 'จ้าง' }[l.act]} ${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''} ${l.cp < 0 ? '−' : '+'}${coinText(Math.abs(l.cp))}${l.custom ? ' (พิมพ์เอง)' : ''}${l.off ? ' (ลด 20% จาก Crafter)' : ''}`), `เงินเหลือ ${coinText(p.after)}`] });
   return { ...await tell(env, thread, tradeText(s.name, p)), ...await reopen(env, id) };
 }
 const reopen = async (env, id) => { try { return await open(env, id); } catch { return { reload: true }; } }; // เขียนไปแล้ว ห้ามตอบว่าไม่สำเร็จ

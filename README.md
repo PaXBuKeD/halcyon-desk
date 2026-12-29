@@ -71,6 +71,7 @@
 - ล็อกอิน: DM อยู่ได้ 1 วัน (`DM_DAYS` ใน `worker/auth.js`) ผู้เล่น 7 วัน มีผลกับทุกเว็บที่ใช้ Worker นี้
 - แท็บ Avrae: `js/counters.js` หาความสามารถที่ใช้ได้จำกัดครั้งจากข้อความในหนังสือ (ข้อที่อ่านไม่ได้อยู่ใน `TABLE`, `POOL`, `FIX`) / `js/ccview.js` หน้าจอ เห็นเฉพาะเจ้าของตัวละครและ DM (`seesCC` ใน `js/app.js`) / `avrae/hcc.txt` โค้ดของคำสั่ง `!hcc` แก้แล้วต้องวางใหม่ใน Avrae เอง / เทสต์ `node tests/counters.mjs`
 - ร้านค้า: `js/trade.js` คิดราคา เงิน และช่องที่เขียน ใช้ร่วมกันทั้งเว็บและ Worker / `js/shopview.js` หน้าจอ / `worker/discord.js` โพสต์
+- Feat Crafter ลด 20% (`priced` ใน `js/trade.js`) กติกาเดียวกับ Character Builder และไม่ลดของที่ร้านรับซื้อคืนเต็มราคา (Trade Good, อัญมณี) กันซื้อแล้วขายคืนได้กำไร
 - ราคา: `js/prices.js` สร้างด้วย `node scripts/prices.mjs` รันใหม่เมื่อ R04 หรือรายชื่อ Spell ของแคมเปญเปลี่ยน
 - stat block ของ companion (Primal Companion, Vestige Companion, Primal Spirit): `js/statblock.js` ดึงจากไฟล์ bestiary เพราะไม่มีในข้อความของ Subclass
 - หน้าต่างเลือก: `js/picker.js` (หน้าจอ) และ `js/items.js` (ตัวกรองกับคำอธิบายของแต่ละชนิด)

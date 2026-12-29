@@ -62,7 +62,7 @@ export function goodsItem(db, e, more = {}) {
     if (e.cat === 'Tool') { f['ชนิดของ Tool'] = TOOL[t]; sub.push(TOOL[t]); } if (e.cat === 'Potion') { f.Rarity = cap(i.rarity); sub.push(f.Rarity); }
   }
   if (gun) sub.push(gun.telluria);
-  return { id: e.id, label: e.name + (sp ? star(db, sp.name) : star(db, e.name)), group: e.cat, rank: CATS.indexOf(e.cat), data: e, sub: [coinText(e.cp), ...sub].filter(Boolean).join(' / '), f, lv: sp?.level ?? 0, ...more };
+  return { id: e.id, label: e.name + (sp ? star(db, sp.name) : star(db, e.name)), group: e.cat, rank: CATS.indexOf(e.cat), data: e, sub: [coinText(e.cp) + (e.full ? ` (ลดจาก ${coinText(e.full)})` : ''), ...sub].filter(Boolean).join(' / '), f, lv: sp?.level ?? 0, ...more };
 }
 const price = (t, more) => `<p class="price"><b>${esc(t)}</b>${more ? ` <span class="mut">${esc(more)}</span>` : ''}</p>`;
 /** คำอธิบายของในร้านหรือในตัว */
@@ -74,14 +74,15 @@ function thing(db, name) {
   return `${i.rarity && i.rarity !== 'none' ? `<p class="mut">${esc(cap(i.rarity))}</p>` : ''}${i.entries?.length ? renderEntries(i.entries) : ''}`;
 }
 export const ownText = (db, name) => thing(db, name);
+const cut = e => (e.full ? `Crafter ลดจาก ${coinText(e.full)}` : '');
 export function goodsHtml(db, e) {
-  if (e.custom) return `<h3>${esc(e.name)}</h3><p class="mut">พิมพ์เอง</p>${price(coinText(e.cp), e.w ? `${e.w} lb.` : 'ต่อชิ้น')}<div class="ent">${thing(db, e.name)}</div>`;
+  if (e.custom) return `<h3>${esc(e.name)}</h3><p class="mut">พิมพ์เอง</p>${price(coinText(e.cp), [cut(e), e.w ? `${e.w} lb.` : 'ต่อชิ้น'].filter(Boolean).join(' / '))}<div class="ent">${thing(db, e.name)}</div>`;
   if (['Spell Scroll', 'Spellcasting Service'].includes(e.cat)) {
     const sp = spellOf(db, e), mat = sp?.components?.m?.cost && e.cat === 'Spell Scroll' ? `รวมค่า Material ${coinText(sp.components.m.cost)}` : '';
     return price(coinText(e.cp), e.service ? 'ต่อครั้ง ไม่เพิ่มของใน Inventory' : 'ต่อม้วน ' + mat) + spellHtml(db, sp);
   }
   const rows = e.rows.length > 1 || (e.rows[0] && (e.rows[0][1] > 1 || e.rows[0][0] !== e.name)) ? `<h4>ลงใน Inventory เป็น</h4><p>${e.rows.map(([n, q]) => esc(n) + (q > 1 ? ' ×' + q : '')).join(', ')}</p>` : '', gun = NOVIA_GUNS.find(g => g.name === e.name && e.cat.startsWith('ปืน')), w = e.rows.length === 1 && e.rows[0][3] * e.rows[0][1];
-  return `<h3>${esc(e.name)}${star(db, e.name)}</h3><p class="mut">${esc(gun ? gun.telluria : e.cat)}</p>${price(coinText(e.cp), w ? `${Math.round(w * 100) / 100} lb.` : '')}${r08(db, e.name)}<div class="ent">${thing(db, e.name) || (rows ? '' : '<p class="mut">หนังสือมีแค่ราคาและน้ำหนัก</p>')}${rows}</div>`;
+  return `<h3>${esc(e.name)}${star(db, e.name)}</h3><p class="mut">${esc(gun ? gun.telluria : e.cat)}</p>${price(coinText(e.cp), [cut(e), w ? `${Math.round(w * 100) / 100} lb.` : ''].filter(Boolean).join(' / '))}${r08(db, e.name)}<div class="ent">${thing(db, e.name) || (rows ? '' : '<p class="mut">หนังสือมีแค่ราคาและน้ำหนัก</p>')}${rows}</div>`;
 }
 export function ownItem(db, i, more = {}) { const p = sellInfo(i); return { id: cellOf(i), label: i.name, data: i, sub: `มี ${i.qty}${p.cp ? ` / ขายชิ้นละ ${coinText(p.cp)}` : ''}`, f: { ขายได้: p.cp ? 'ใช่' : 'ไม่ใช่' }, ...(p.off ? { off: p.off } : {}), ...more }; }
 export function ownHtml(db, i) { const p = sellInfo(i); return `<h3>${esc(i.name)}</h3><p class="mut">มีอยู่ ${i.qty} ชิ้น</p>${p.cp ? price('ขายชิ้นละ ' + coinText(p.cp), p.how) : ''}<div class="ent">${thing(db, i.name) || '<p class="mut">ไม่มีคำอธิบาย เพราะไม่ใช่ Item จากหนังสือที่แคมเปญใช้ หรือพิมพ์ชื่อเอง</p>'}</div>`; }

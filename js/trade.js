@@ -19,6 +19,14 @@ const typed = id => { const m = /^พิมพ์เอง\|([^|]+)\|(\d{1,9})\|
 export const good = id => ENTRY.get(id) || typed(id);
 /** ชื่อที่ร้านค้าขายไม่ได้ตาม R04 (Magic Item ถาวร) */
 export const isMagic = n => magic.has(norm(n)) || /[+]\d/.test(n);
+/** มี Feat Crafter ไหม: ดูจากรายการ Feature และช่องซ่อนของ Feat ใน Sheet */
+export const isCrafter = s => [...(s.lines || []).map(l => l.text), ...String(s.cells?.AR60 || '').split(/(?=\bfeat: )/i)].some(t => /^(feat:\s*)?crafter(\s*\(.*\))?$/i.test(String(t).trim()));
+/** ราคาที่จ่ายจริง: Crafter ลด 20% กติกาเดียวกับร้านค้าใน Character Builder (Magic Item, Potion, Spell Scroll และบริการไม่ลด) full = ราคาเต็ม มีเฉพาะตอนที่ลด
+ *  ของที่ร้านรับซื้อคืนเต็มราคา (Trade Good, Trade Bar, อัญมณี) ไม่ลด ไม่งั้นซื้อแล้วขายคืนได้กำไรไม่จำกัด */
+export function priced(e, crafter) {
+  if (!e || !crafter || e.service || ['Potion', 'Spell Scroll', 'Trade Good / Bar'].includes(e.cat) || /^\s*(potion|elixir|spell scroll)\b/i.test(e.name) || isMagic(e.name) || FULL[norm(e.name)] || gem.has(norm(e.name))) return e;
+  const cp = Math.max(1, Math.round(e.cp * 0.8)); return cp < e.cp ? { ...e, cp, full: e.cp } : e;
+}
 export const MAX_QTY = 999, MAX_LINES = 60;
 
 /** 46514 → "465 GP 1 SP 4 CP" */
@@ -42,8 +50,8 @@ export function sellInfo(i) {
   return c ? { cp: c / 2, how: 'ครึ่งหนึ่งของช่อง COST' } : { off: 'ไม่รู้ราคา ใส่ราคาในช่อง COST ก่อน' };
 }
 export const cellOf = i => i.col + i.row;
-/** ลายนิ้วมือของเงินและของใน Sheet: เปลี่ยนไปหลังเปิดหน้า (หรือกดบันทึกซ้ำ) = ไม่ทำรายการ */
-export const stamp = s => { const t = JSON.stringify([s.coins, s.items.map(i => [cellOf(i), i.name, i.raw])]); let a = 5381, b = 52711; for (let n = 0; n < t.length; n++) { const c = t.charCodeAt(n); a = a * 33 ^ c; b = b * 31 + c | 0; } return `${t.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`; };
+/** ลายนิ้วมือของเงิน ของ และส่วนลด Crafter ใน Sheet: เปลี่ยนไปหลังเปิดหน้า (หรือกดบันทึกซ้ำ) = ไม่ทำรายการ */
+export const stamp = s => { const t = JSON.stringify([s.coins, s.items.map(i => [cellOf(i), i.name, i.raw]), ...(isCrafter(s) ? ['crafter'] : [])]); let a = 5381, b = 52711; for (let n = 0; n < t.length; n++) { const c = t.charCodeAt(n); a = a * 33 ^ c; b = b * 31 + c | 0; } return `${t.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`; };
 
 /** หักหรือเพิ่มเงินโดยแตะเหรียญชนิดอื่นเท่าที่จำเป็น PP และ EP แลกเมื่อเหรียญอื่นไม่พอ */
 export function pay(money, delta) {
@@ -66,15 +74,15 @@ export function tradePlan(s, log, notes = {}) {
   const out = { lines: [], before: total(s), after: 0, changes: [], fresh: [], gone: [], stop: '' }, no = c => ({ ...out, stop: out.stop || c });
   if (!Array.isArray(log) || log.length > MAX_LINES || new Set(log.map(l => l?.act + '|' + l?.id)).size !== log.length) return no('bad_item');
   if (Object.values(s.coins).some(v => String(v).trim() !== '' && !(Number(String(v).replace(/,/g, '')) >= 0))) return no('bad_money');
-  const rows = s.items.map(i => ({ i, name: i.name, n: i.qty, ok: String(i.raw[0]).trim() === '' || Number.isInteger(i.qty) })), add = [];
+  const off = isCrafter(s), rows = s.items.map(i => ({ i, name: i.name, n: i.qty, ok: String(i.raw[0]).trim() === '' || Number.isInteger(i.qty) })), add = [];
   for (const l of log) {
     if (!l || !Number.isInteger(l.qty) || l.qty < 1 || l.qty > MAX_QTY) return no('bad_item');
     if (l.act === 'sell') {
       const r = rows.find(x => cellOf(x.i) === l.id), p = r && sellInfo(r.i); if (!p?.cp || l.qty > r.n) return no('bad_item');
       r.n -= l.qty; out.lines.push({ act: 'sell', name: r.name, qty: l.qty, cp: Math.floor(p.cp * l.qty + 1e-6) });
     } else if (l.act === 'buy') {
-      const e = good(l.id); if (!e) return no('bad_item');
-      add.push(...e.rows.map(([name, q, cost, w]) => [name, q * l.qty, cost, w, e.custom])); out.lines.push({ act: e.service ? 'hire' : 'buy', name: e.name, qty: l.qty, ...(e.custom ? { custom: true } : {}), cp: -Math.ceil(e.cp * l.qty - 1e-6) });
+      const e = priced(good(l.id), off); if (!e) return no('bad_item');
+      add.push(...e.rows.map(([name, q, cost, w]) => [name, q * l.qty, cost, w, e.custom])); out.lines.push({ act: e.service ? 'hire' : 'buy', name: e.name, qty: l.qty, ...(e.custom ? { custom: true } : {}), ...(e.full ? { off: true } : {}), cp: -Math.ceil(e.cp * l.qty - 1e-6) });
     } else return no('bad_item');
   }
   const delta = out.lines.reduce((n, l) => n + l.cp, 0); out.after = out.before + delta;
@@ -101,7 +109,7 @@ export const plain = (t, n = 80) => String(t ?? '').replace(/[\u0000-\u001f\u200
 /** โพสต์ของ Tally ใน thread (รูปแบบเดียวกับร้านค้าของ Character Builder) */
 export function tradeText(who, p) {
   const has = a => p.lines.some(l => l.act === a), did = [has('buy') && has('sell') ? 'ซื้อขายของ' : has('buy') ? 'ซื้อของ' : has('sell') ? 'ขายของ' : '', has('hire') ? 'ใช้บริการร่าย Spell' : ''].filter(Boolean).join('และ');
-  const L = p.lines.map(l => `• ${{ buy: 'ซื้อ', sell: 'ขาย', hire: 'จ้าง' }[l.act]} ${plain(l.name)}${l.qty > 1 ? ` ×${l.qty}` : ''} · ${l.cp < 0 ? '−' : '+'}${coinText(Math.abs(l.cp))}${l.custom ? ` (พิมพ์เอง${l.qty > 1 ? ` ชิ้นละ ${coinText(Math.abs(l.cp) / l.qty)}` : ''})` : ''}`);
+  const L = p.lines.map(l => `• ${{ buy: 'ซื้อ', sell: 'ขาย', hire: 'จ้าง' }[l.act]} ${plain(l.name)}${l.qty > 1 ? ` ×${l.qty}` : ''} · ${l.cp < 0 ? '−' : '+'}${coinText(Math.abs(l.cp))}${l.custom ? ` (พิมพ์เอง${l.qty > 1 ? ` ชิ้นละ ${coinText(Math.abs(l.cp) / l.qty)}` : ''})` : ''}${l.off ? ' (ลด 20% จาก Crafter)' : ''}`);
   const top = `⚙️ **บันทึกการค้า · The Halcyon Society**\nคุณ **${plain(who) || 'สมาชิก'}** ได้ทำการ${did} ตามรายการนี้`, end = `ยอดเงินคงเหลือ: **${coinText(p.after)}**\n_Tally บันทึกลงทะเบียนสมาชิกเรียบร้อยแล้ว ขอให้โชคดีในภารกิจครั้งหน้า_`;
   let n = L.length; const make = () => [top, ...L.slice(0, n), ...(n < L.length ? [`… และอีก ${L.length - n} รายการ ดูได้ใน Sheet`] : []), end].join('\n');
   while (make().length > 1900) n--; return make();
