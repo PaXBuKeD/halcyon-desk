@@ -87,11 +87,17 @@ export function stateOf(db, s) {
     const v = lines.map(l => def.options.find(fit(l))).find(Boolean) || (rate[0].r >= 0.5 && rate[0].r > rate[1].r ? rate[0].v : ''); if (v) row.lv.fc = { ...row.lv.fc, [def.id]: [v] }; else (st.choiceAsk = st.choiceAsk || []).push({ index: row.index, id: def.id });
   } }
 
+  // Feat ที่ให้เลือกรายชื่อ Spell (เช่น Light Bringer) Sheet ไม่ได้จดว่าเลือกอันไหน ดูจาก Spell ที่มีครบทุกบทของรายชื่อเดียว
+  { const mine = new Set(s.spells.map(x => norm(x.name))); for (const f of st.extraFeats) {
+    const named = f.variant || f.choices?.spellOption ? [] : (db.feats.find(y => y.name === f.name && y.source === f.source)?.additionalSpells || []).filter(o => o.name); if (named.length < 2) continue;
+    const fit = named.filter(o => { const l = R.grantsFrom([o], s.level || 1, 'x', o.name).grants.flatMap(g => g.fixed || []); return l.length && l.every(n => mine.has(norm(n))); }); if (fit.length === 1) f.choices = { ...f.choices, spellOption: fit[0].name };
+  } }
   // ---- Spell
   d = R.derive(db, st); const home = Object.fromEntries(d.classOrder.map(c => [c, st.levels.find(l => l.cls === c)])), cas = d.spellcasting;
   const wide = Object.fromEntries(cas.map(c => [c.cls, new Set([...spellFilter(db, `class=${c.listClass}`).map(x => x.name), ...widened(db, d, c.cls)].map(norm))])), inList = (c, n) => wide[c.cls].has(norm(n));
   const own = freeSpells(db, s, d, st.speciesAsk), always = [...s.spells.filter(x => x.always).map(x => x.name), ...own.values()];
-  const mineToo = s.spells.filter(x => !x.always && !own.has(norm(x.name))), belongs = cas.length > 1 ? splitSpells(mineToo.map(x => ({ x, n: spellOf(db, x.name)?.name || x.name })), cas, inList) : null;
+  const book0 = new Set(d.grants.filter(g => g.toBook).flatMap(g => (g.fixed || []).map(norm))); // Cantrip ที่ Subclass ของ Wizard ให้ (เช่น Mending) ไม่นับเป็นของที่ Class อื่นเลือก ไม่อย่างนั้นสลับออกได้
+  const mineToo = s.spells.filter(x => !x.always && !own.has(norm(x.name)) && (x.lv || !book0.has(norm(x.name)))), belongs = cas.length > 1 ? splitSpells(mineToo.map(x => ({ x, n: spellOf(db, x.name)?.name || x.name })), cas, inList) : null;
   for (const x of mineToo) {
     const n = spellOf(db, x.name)?.name || x.name, c = belongs ? belongs.get(x) : cas[0];
     if (!c) continue; const lv = home[c.cls]; lv.spells = lv.spells || { cantrips: [], book: [] };
@@ -149,7 +155,8 @@ function speciesOf(db, s, st, sp) {
   const vers = sp.chooseVersion ? R.speciesVersions(db, sp).map(v => v._versionName) : [''], opts = sp.options?.length ? sp.options : [''], have = new Set([...s.spells.filter(x => x.always), ...s.lines.map(l => ({ name: l.text }))].map(x => norm(x.name)));
   const told = R.readTraitOptions(sp, s.lines.map(l => l.text)); if (told.length) { Object.assign(st.species, { option: told[0], version: sp.chooseVersion ? R.versionFor(db, sp, told[0]) : '' }); if (told[1]) st.species.choices.option2 = told[1]; return; }
   const all = sp.chooseVersion && sp.options?.length ? opts.map(o => ({ version: R.versionFor(db, sp, o.option), option: o.option })) : vers.flatMap(version => opts.map(option => ({ version, option: option.option || '' }))); if (all.length < 2) return;
-  const rate = c => { const race = R.getRace(db, { species: { ...st.species, ...c } }), g = R.grantsFrom(race?.additionalSpells, st.levels.length, 'x', race?._versionName || c.version || c.option).grants.flatMap(x => x.fixed || []); return g.filter(n => have.has(norm(n))).length * 10 - g.filter(n => !have.has(norm(n))).length * 3 + (race?.entries || []).filter(e => e?.name && have.has(norm(e.name))).length * 4; };
+  const trait = new Set(s.lines.map(l => norm(l.text))), said = o => String(sp.options?.find(x => x.option === o)?.traits || '').split(',').filter(t => trait.has(norm(t))).length; // Trait ที่จดไว้บอกสายได้แน่กว่า Spell ซึ่งอาจมาจาก Subclass
+  const rate = c => { const race = R.getRace(db, { species: { ...st.species, ...c } }), g = R.grantsFrom(race?.additionalSpells, st.levels.length, 'x', race?._versionName || c.version || c.option).grants.flatMap(x => x.fixed || []); return g.filter(n => have.has(norm(n))).length * 10 - g.filter(n => !have.has(norm(n))).length * 3 + (race?.entries || []).filter(e => e?.name && have.has(norm(e.name))).length * 4 + said(c.option) * 40; };
   const r = all.map(c => ({ ...c, n: rate(c) })).sort((a, b) => b.n - a.n);
   Object.assign(st.species, { version: r[0].version, option: r[0].option }); if (r[0].n === r[1].n) st.speciesAsk = all;
 }

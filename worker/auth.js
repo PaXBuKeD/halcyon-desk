@@ -31,10 +31,10 @@ export async function callback(req, env, u) {
   if (!st || !ck || ck[1] !== st.nonce) return back({ err: 'state' });
   if (!u.searchParams.get('code')) return back({ err: 'cancel' });
   const tr = await fetch('https://discord.com/api/v10/oauth2/token', { method: 'POST', headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: 'authorization_code', code: u.searchParams.get('code'), redirect_uri: u.origin + '/auth/callback' }) });
+    body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: 'authorization_code', code: u.searchParams.get('code'), redirect_uri: u.origin + '/auth/callback' }), signal: AbortSignal.timeout(15e3) });
   if (!tr.ok) return back({ err: 'discord' });
   const { access_token } = await tr.json();
-  const mr = await fetch(`https://discord.com/api/v10/users/@me/guilds/${env.GUILD_ID}/member`, { headers: { ...UA, Authorization: 'Bearer ' + access_token } });
+  const mr = await fetch(`https://discord.com/api/v10/users/@me/guilds/${env.GUILD_ID}/member`, { headers: { ...UA, Authorization: 'Bearer ' + access_token }, signal: AbortSignal.timeout(15e3) });
   if (!mr.ok) { const j = await mr.json().catch(() => ({})); return back({ err: j.code === 10004 || j.code === 10007 ? 'not_member' : 'discord' }); }
   const m = await mr.json(), d = m.user;
   const dm = !!env.DM_ROLE_ID && (m.roles || []).includes(env.DM_ROLE_ID);

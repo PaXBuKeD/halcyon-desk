@@ -205,8 +205,8 @@ async function upgradeTarget(env, user, kind, id) {
 async function upgrade(env, user, kind, id, b) {
   const t = await upgradeTarget(env, user, kind, id); if (!b) return UP.look(env, t.sheet, TEMPLATE);
   if (b.act === 'step' || b.act === 'fill') try { return await HI.locked(env, t.sheet, () => (b.act === 'step' ? UP.step(env, t.sheet, b.n, TEMPLATE) : UP.fill(env, t.sheet, b))); } catch (e) { throw e.code === 'not_21' ? new Err(409, 'upgrade_google', { step: b.act === 'step' ? b.n : 'fill' }) : e; }
-  if (b.act === 'finish') { const r = await UP.finish(env, t.sheet); await HI.note(env, { key: id, sheet: t.sheet, user, kind: 'upgrade', title: 'อัปเดต Sheet เป็น GSheet 2.1' }); let type = true; if (!t.test) try { await setType(env, t.sheet, 'GSheet 2.1'); } catch { type = false; } return { ...r, type, ...await reopen(env, t.sheet) }; }
-  if (b.act === 'undo') { const r = await UP.undo(env, t.sheet); await HI.note(env, { key: id, sheet: t.sheet, user, kind: 'upgrade', title: 'ย้อนกลับไปใช้ Sheet เก่า' }); if (!t.test) try { await setType(env, t.sheet, 'Sheet เก่า'); } catch { /* เปลี่ยนใน Notion เองได้ */ } return r; }
+  if (b.act === 'finish') { const r = await HI.locked(env, t.sheet, () => UP.finish(env, t.sheet)); await HI.note(env, { key: id, sheet: t.sheet, user, kind: 'upgrade', title: 'อัปเดต Sheet เป็น GSheet 2.1' }); let type = true; if (!t.test) try { await setType(env, t.sheet, 'GSheet 2.1'); } catch { type = false; } return { ...r, type, ...await reopen(env, t.sheet) }; }
+  if (b.act === 'undo') { const r = await HI.locked(env, t.sheet, () => UP.undo(env, t.sheet)); await HI.note(env, { key: id, sheet: t.sheet, user, kind: 'upgrade', title: 'ย้อนกลับไปใช้ Sheet เก่า' }); if (!t.test) try { await setType(env, t.sheet, 'Sheet เก่า'); } catch { /* เปลี่ยนใน Notion เองได้ */ } return r; }
   return bad('bad_kind');
 }
 /**
@@ -333,11 +333,11 @@ async function route(req, env, u, user) {
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
     if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return b.kind === 'fill' ? fill(env, p[1], b) : save(env, p[1], b, '', user); }
-    if (p[0] === 'new') return newSheet(env, user, b);
+    if (p[0] === 'new') return HI.locked(env, sheetId(b.link) || 'new', () => newSheet(env, user, b));
     if (p[0] === 'cards') return user.dm ? linkCards(env, { thread: b.thread, dry: b.dry !== false, part: Number.isInteger(b.part) && b.part > 0 ? b.part : 0 }) : bad('forbidden', 403);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'card' && !p[3]) return updateCard(env, user, p[1], b);
     if (p[0] === 'rebuilds' && !p[1]) return b.look ? manualRebuild(env, user, b) : HI.locked(env, 'rebuild:' + b.thread, () => manualRebuild(env, user, b));
-    if (p[0] === 'posts' && !p[1]) return user.dm ? newPost(env, b) : bad('forbidden', 403);
+    if (p[0] === 'posts' && !p[1]) { if (!user.dm) bad('forbidden', 403); return b.look ? newPost(env, b) : HI.locked(env, 'post:' + (sheetId(b.link) || ''), () => newPost(env, b)); } // กดซ้ำ = คนหลังรอแล้วเจอว่ามีโพสต์แล้ว
     if (p[0] === 'post') return repost(env, b.token);
   }
   return bad('not_found', 404);
