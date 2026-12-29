@@ -264,7 +264,7 @@ async function route(req, env, u, user) {
   const p = u.pathname.split('/').filter(Boolean);
   if (p[0] === 'me') return { user: user ? { name: user.name, avatar: user.avatar, dm: !!user.dm } : null, bot: user ? keyOf(env).client_email : '' };
   if (req.method === 'GET' && p[0] === 'atlas' && !p[1]) return { list: await AT.places(env) }; // แผนที่เปิดดูได้โดยไม่ล็อกอิน
-  if (req.method === 'GET' && p[0] === 'calendar' && !p[1]) return CAL.calendar(env, u.searchParams.get('week') || '', !!user?.dm); // ผู้เล่นดูปฏิทินได้โดยไม่ล็อกอิน
+  if (req.method === 'GET' && p[0] === 'calendar' && !p[1]) return CAL.calendar(env, u.searchParams.get('week') || '', user?.dm ? user : null); // ผู้เล่นดูปฏิทินได้โดยไม่ล็อกอิน
   if (!user) bad('login', 401);
   if (p[0] === 'calendar' && !user.dm) bad('forbidden', 403);
   if (p[0] === 'atlas' && !user.dm) bad('forbidden', 403);
@@ -284,7 +284,7 @@ async function route(req, env, u, user) {
     const t = await req.text(); let b = {}; if (t.length > 1e6) bad('too_big', 413);
     try { b = JSON.parse(t) || {}; } catch { bad('bad_json'); }
     if (p[0] === 'atlas') return p[1] === 'save' ? AT.savePlace(env, user, b) : p[1] === 'drop' ? AT.dropPlace(env, user, b) : bad('not_found', 404);
-    if (p[0] === 'calendar' && !p[1]) return CAL.change(env, b);
+    if (p[0] === 'calendar' && !p[1]) return CAL.change(env, user, b);
     if (p[0] === 'codex') return p[1] === 'post' ? CX.savePost(env, user, b) : p[1] === 'add' ? CX.saveAdd(env, user, b) : p[1] === 'drop' ? CX.drop(env, user, b) : p[1] === 'image' ? CX.upload(env, user, b) : p[1] === 'world' ? CX.saveWorld(env, b) : bad('not_found', 404);
     if (up) return upgrade(env, user, p[0], p[1], b);
     if (one) return rebuildAct(env, user, p[0], p[1], b);
