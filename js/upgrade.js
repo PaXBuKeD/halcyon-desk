@@ -73,6 +73,8 @@ export function readOld(db, kind, raw, notes = {}, fix = {}) {
   for (const [c, a] of [['Cleric', 'C24'], ['Druid', 'C25']]) { const v = text(at(cfg, a)); if (v && cls.some(x => x.cls === c)) lines.push({ cell: a, text: v, head: 'CLASS' }); }
   for (const a of ['C11', 'C16']) { const v = text(at(cfg, a)); if (v) lines.push({ cell: a, text: v, head: 'FEATS' }); }
   s.lines = lines.filter((l, i) => lines.findIndex(q => norm(q.text) === norm(l.text)) === i);
+  // Fighting Style ของ College of Swords มาจาก Subclass ไม่ใช่ Feat ที่ได้เพิ่ม stateOf แยกจากชื่อเต็ม
+  if (cls.some(c => c.cls === 'Bard' && /swords/i.test(c.sub || '') && c.level >= 3)) { const l = s.lines.find(l => /^(dueling|two-weapon fighting)$/i.test(l.text)); if (l) l.text = 'Fighting Style: ' + l.text; }
   const plus = [['AC', 'C18'], ['Initiative', 'C19'], ['Speed', 'C20'], ['Max HP', 'C21']].map(([k, a]) => [k, num(at(cfg, a))]).filter(x => x[1]); if (plus.length) info.push(`โบนัสพิเศษที่ตั้งไว้ในแท็บ ${kind} ไม่ตามมา: ${plus.map(([k, n]) => `${k} ${n > 0 ? '+' : ''}${n}`).join(', ')}`);
   // ภาษากับ Tool ปนกันในรุ่น v1.4
   const LANG = new Set(db.campaign.languages.map(l => norm(l.name || l.sheet || l))), TOOL = /(tools?|supplies|kit|set|cards|utensils|instrument|vehicles?|gaming|lute|flute|drum|horn|lyre|viol|shawm|bagpipes|dulcimer|pan flute|dice)\b/i;
