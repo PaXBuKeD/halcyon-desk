@@ -91,7 +91,7 @@ async function repost(env, token) { const t = await verify(token, env.SESSION_SE
 /** ก่อนบันทึกทุกครั้ง ถ้าสูตรใน Sheet เป็นรุ่นเก่า อัปเดตให้ก่อน แล้วค่อยอ่านค่าไปคิดต่อ */
 async function save(env, id, body, thread, user) {
   if (!['trade', 'level', 'rest'].includes(body.kind)) bad('bad_kind');
-  const f = await syncFormulas(env, id), out = await write(env, id, body, thread, { key: thread || id, user }); return f?.n ? { ...out, formulas: f } : out;
+  return HI.locked(env, id, async () => { const f = await syncFormulas(env, id), out = await write(env, id, body, thread, { key: thread || id, user }); return f?.n ? { ...out, formulas: f } : out; });
 }
 async function write(env, id, body, thread, by) {
   if (body.kind === 'trade') return trade(env, id, body, thread, by);
@@ -112,8 +112,10 @@ const historyOf = async (env, user, kind, id) => { const t = await historyTarget
 /** ย้อนกลับการบันทึกล่าสุด ซื้อขายกับอัปเวลเคยโพสต์ลง thread ไว้ จึงโพสต์บอกว่ายกเลิกแล้วด้วย */
 async function undoLast(env, user, kind, id, b) {
   const t = await historyTarget(env, user, kind, id, true); if (!t.can) bad('forbidden', 403); if (!t.sheet) bad('sheet_gone', 404);
-  const r = await HI.take(env, t.key, t.sheet, b.id); try { await restore(env, t.sheet, r.cells); } catch (e) { await HI.giveBack(env, r); throw e; }
-  await HI.note(env, { key: t.key, sheet: t.sheet, user, kind: 'undo', title: `ย้อนกลับ: ${r.title}`, rows: JSON.parse(r.rows) });
+  const r = await HI.locked(env, t.sheet, async () => {
+    const x = await HI.take(env, t.key, t.sheet, b.id); try { await restore(env, t.sheet, x.cells); } catch (e) { await HI.giveBack(env, x); throw e; }
+    await HI.note(env, { key: t.key, sheet: t.sheet, user, kind: 'undo', title: `ย้อนกลับ: ${x.title}`, rows: JSON.parse(x.rows) }); return x;
+  });
   const now = await reopen(env, t.sheet); return { ...(r.kind === 'rest' ? {} : await tell(env, t.thread, undoText(now.sheet?.name, r, plain))), ...now };
 }
 /** หน้าสรุปปาร์ตี้ของ DM: อ่านตัวละ 1 คำขอ (โควตา Google 60 ครั้งต่อนาทีรวมทุกคน) */
@@ -184,10 +186,12 @@ async function rebuildAct(env, user, kind, id, b) {
   }
   if (b.act !== 'approve') bad('bad_kind');
   checkChanges(b.changes); if (!b.changes.every(c => REST.has(c.cell) || LEVEL.has(c.cell) || REMAKE.has(c.cell))) bad('bad_cells');
+  const { f, s } = await HI.locked(env, t.sheet, async () => {
   const f = await syncFormulas(env, t.sheet), s = parseSheet(await readTabs(env, t.sheet)) || bad('not_21', 409), cls = b.changes.find(c => c.cell === 'v2.1!T5')?.to ?? s.cls;
   if (b.stamp !== stamp(s) || b.from !== s.cls) bad('changed', 409); if (levelOf(cls) !== s.level) bad('rebuild_level', 409);
   await writeCells(env, t.sheet, b.changes);
-  await HI.note(env, { key: t.key, sheet: t.sheet, user, kind: 'rebuild', title: 'Rebuild', rows: (Array.isArray(b.rows) ? b.rows : []).filter(Array.isArray).map(r => `${plain(r[0], 60)}: ${plain(r[1], 250) || '–'} → ${plain(r[2], 250) || '–'}`) });
+  await HI.note(env, { key: t.key, sheet: t.sheet, user, kind: 'rebuild', title: 'Rebuild', rows: (Array.isArray(b.rows) ? b.rows : []).filter(Array.isArray).map(r => `${plain(r[0], 60)}: ${plain(r[1], 250) || '–'} → ${plain(r[2], 250) || '–'}`) }); return { f, s };
+  });
   let marked = true; try { await RB.decide(env, wait.id, 'ผ่าน', user.name, String(b.msg || '')); } catch { try { await RB.decide(env, wait.id, 'ผ่าน', user.name, String(b.msg || '')); } catch { marked = false; } }
   const now = await reopen(env, t.sheet), rows = (Array.isArray(b.rows) ? b.rows : []).filter(Array.isArray); if (now.sheet?.hp && now.sheet.hp !== s.hp) rows.push(['HP สูงสุด', String(s.hp ?? '–'), String(now.sheet.hp)]);
   return { marked, ...(f?.n ? { formulas: f } : {}), ...await tell(env, t.thread, rebuildText({ name: now.sheet?.name || s.name, rows, gone: b.gone, dm: user.name }, plain)), ...now };
@@ -200,7 +204,7 @@ async function upgradeTarget(env, user, kind, id) {
 }
 async function upgrade(env, user, kind, id, b) {
   const t = await upgradeTarget(env, user, kind, id); if (!b) return UP.look(env, t.sheet, TEMPLATE);
-  if (b.act === 'step' || b.act === 'fill') try { return await (b.act === 'step' ? UP.step(env, t.sheet, b.n, TEMPLATE) : UP.fill(env, t.sheet, b)); } catch (e) { throw e.code === 'not_21' ? new Err(409, 'upgrade_google', { step: b.act === 'step' ? b.n : 'fill' }) : e; }
+  if (b.act === 'step' || b.act === 'fill') try { return await HI.locked(env, t.sheet, () => (b.act === 'step' ? UP.step(env, t.sheet, b.n, TEMPLATE) : UP.fill(env, t.sheet, b))); } catch (e) { throw e.code === 'not_21' ? new Err(409, 'upgrade_google', { step: b.act === 'step' ? b.n : 'fill' }) : e; }
   if (b.act === 'finish') { const r = await UP.finish(env, t.sheet); await HI.note(env, { key: id, sheet: t.sheet, user, kind: 'upgrade', title: 'อัปเดต Sheet เป็น GSheet 2.1' }); let type = true; if (!t.test) try { await setType(env, t.sheet, 'GSheet 2.1'); } catch { type = false; } return { ...r, type, ...await reopen(env, t.sheet) }; }
   if (b.act === 'undo') { const r = await UP.undo(env, t.sheet); await HI.note(env, { key: id, sheet: t.sheet, user, kind: 'upgrade', title: 'ย้อนกลับไปใช้ Sheet เก่า' }); if (!t.test) try { await setType(env, t.sheet, 'Sheet เก่า'); } catch { /* เปลี่ยนใน Notion เองได้ */ } return r; }
   return bad('bad_kind');
@@ -325,14 +329,14 @@ async function route(req, env, u, user) {
     if (p[0] === 'codex') return p[1] === 'post' ? CX.savePost(env, user, b) : p[1] === 'add' ? CX.saveAdd(env, user, b) : p[1] === 'drop' ? CX.drop(env, user, b) : p[1] === 'image' ? CX.upload(env, user, b) : p[1] === 'world' ? CX.saveWorld(env, b) : bad('not_found', 404);
     if (log) return undoLast(env, user, p[0], p[1], b);
     if (up) return upgrade(env, user, p[0], p[1], b);
-    if (one) return rebuildAct(env, user, p[0], p[1], b);
+    if (one) return HI.locked(env, 'rebuild:' + p[1], () => rebuildAct(env, user, p[0], p[1], b));
     if (p[0] === 'test-write') return testWrite(env, user, b.link);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'save') return saveChar(env, user, p[1], b);
     if (p[0] === 'sheets' && file && p[2] === 'save') { await testFile(env, user, p[1]); return b.kind === 'fill' ? fill(env, p[1], b) : save(env, p[1], b, '', user); }
     if (p[0] === 'new') return newSheet(env, user, b);
     if (p[0] === 'cards') return user.dm ? linkCards(env, { thread: b.thread, dry: b.dry !== false, part: Number.isInteger(b.part) && b.part > 0 ? b.part : 0 }) : bad('forbidden', 403);
     if (p[0] === 'chars' && /^\d{15,22}$/.test(p[1]) && p[2] === 'card' && !p[3]) return updateCard(env, user, p[1], b);
-    if (p[0] === 'rebuilds' && !p[1]) return manualRebuild(env, user, b);
+    if (p[0] === 'rebuilds' && !p[1]) return b.look ? manualRebuild(env, user, b) : HI.locked(env, 'rebuild:' + b.thread, () => manualRebuild(env, user, b));
     if (p[0] === 'posts' && !p[1]) return user.dm ? newPost(env, b) : bad('forbidden', 403);
     if (p[0] === 'post') return repost(env, b.token);
   }

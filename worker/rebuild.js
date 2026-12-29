@@ -1,9 +1,10 @@
 // คำขอ Rebuild เก็บใน Notion (ฐานข้อมูล "คำขอ Rebuild") ใช้ NOTION_TOKEN เดียวกับทะเบียน / ข้อมูลตัวละครใหม่อยู่ในบล็อก code ของหน้าคำขอ
 import { bad } from './err.js';
+import { ask } from './net.js';
 const text = p => (p?.title || p?.rich_text || []).map(t => t.plain_text).join('');
 const rich = (v, max = 1900) => ({ rich_text: v ? [{ text: { content: String(v).slice(0, max) } }] : [] });
 async function n(env, method, path, body) {
-  const r = await fetch('https://api.notion.com/v1/' + path, { method, headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  const r = await ask('https://api.notion.com/v1/' + path, { method, headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }, { read: method === 'GET' || path.endsWith('/query') });
   if (!r.ok) { console.error('rebuild notion ' + r.status + ' ' + (await r.text()).slice(0, 300)); bad('rebuild_db', 503); }
   return r.json();
 }

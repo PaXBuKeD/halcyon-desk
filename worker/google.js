@@ -1,5 +1,6 @@
 // บัญชีบอทของ Google (service account) อ่านและเขียนเฉพาะ Sheet ที่เจ้าของแชร์ให้ / secret: GOOGLE_KEY = ข้อความทั้งไฟล์ .json
 import { Err, bad } from './err.js';
+import { ask } from './net.js';
 import { hash } from './fhash.js';
 import { VERSION, LATEST } from './formulas.js';
 import { RANGES, COLOR_RANGES, FEATS, SIGN, greyCells, notesOf, colNum } from '../js/sheet21.js';
@@ -24,16 +25,16 @@ async function token(env) {
     const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
     sig = b64(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc(head)));
   } catch { bad('google_key', 503); }
-  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: head + '.' + sig }) });
-  if (!r.ok) { console.error('google token ' + r.status); bad('google_key', 503); }
+  const r = await ask('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: head + '.' + sig }) }, { read: true });
+  if (!r.ok) { console.error('google token ' + r.status); if (r.status === 429 || r.status >= 500) bad('google', 502); bad('google_key', 503); } // Google สะดุด ไม่ใช่กุญแจเสีย
   const j = await r.json(); cache = { id: k.private_key_id, token: j.access_token, exp: now + (j.expires_in || 3600) };
   return cache.token;
 }
 export async function g(env, url, init = {}, again = [2000, 5000, 10000]) {
-  const r = await fetch(url, { ...init, headers: { Authorization: 'Bearer ' + await token(env), ...(init.body ? { 'Content-Type': 'application/json' } : {}) } });
+  const read = !init.method || init.method === 'GET', r = await ask(url, { ...init, headers: { Authorization: 'Bearer ' + await token(env), ...(init.body ? { 'Content-Type': 'application/json' } : {}) } }, { read, again: [] });
   if (r.ok) return r.json();
   // โควตาเต็ม = Google ยังไม่ได้ทำคำขอนี้ รอแล้วส่งใหม่ได้ ไม่เขียนซ้ำ
-  const read = !init.method || init.method === 'GET'; // Google สะดุดชั่วคราว (5xx): อ่านซ้ำได้ ส่วนการเขียนไม่ส่งซ้ำ เพราะอาจเขียนไปแล้ว
+  // Google สะดุดชั่วคราว (5xx): อ่านซ้ำได้ ส่วนการเขียนไม่ส่งซ้ำ เพราะอาจเขียนไปแล้ว
   if ((r.status === 429 || (read && r.status >= 500)) && again.length) { await new Promise(f => setTimeout(f, again[0])); return g(env, url, init, again.slice(1)); }
   const t = await r.text(); console.error('google ' + r.status + ' ' + t.slice(0, 300));
   if (/SERVICE_DISABLED|accessNotConfigured|has not been used in project/.test(t)) bad('google_api', 503);
@@ -81,6 +82,11 @@ async function tabIds(env, id) {
   if (!IDS.has(id)) { const j = await g(env, `${S(id)}?fields=${encodeURIComponent('sheets.properties(sheetId,title)')}`); if (IDS.size > 500) IDS.clear(); IDS.set(id, Object.fromEntries(j.sheets.map(s => [s.properties.title, s.properties.sheetId]))); }
   return IDS.get(id);
 }
+/** Google ตอบผิดปกติตอนเขียน แต่อาจเขียนไปแล้ว: อ่านกลับ ถ้าทุกช่องเป็นค่าใหม่แล้ว = สำเร็จ (คำขอเดียวเขียนครบทุกช่องหรือไม่เขียนเลย) */
+async function landed(env, id, changes) {
+  const list = changes.filter(c => c.from === null || !same(c.from, c.to)); if (!list.some(c => c.from !== null)) return false; // ไม่มีช่องที่พิสูจน์ได้ว่าเปลี่ยน
+  try { for (let i = 0; i < list.length; i += 250) { const part = list.slice(i, i + 250), j = await g(env, `${S(id)}/values:batchGet?${q(part.map(c => c.cell))}&valueRenderOption=FORMULA`); if (!part.every((c, n) => j.valueRanges?.[n] && same(j.valueRanges[n].values?.[0]?.[0], c.to))) return false; } return true; } catch { return false; }
+}
 /** own: ใส่ตัวละครใหม่จาก Character Builder = ข้ามช่องที่เป็นสูตร และจดว่าใครให้กรอก ช่องไหน ค่าเดิมคืออะไร เพื่อกรอกใหม่ได้ */
 export async function writeCells(env, id, changes, own) {
   checkChanges(changes); if (!changes.length) return { n: 0 };
@@ -115,7 +121,7 @@ export async function writeCells(env, id, changes, own) {
     const was = own.tag?.cells || {}, cells = Object.fromEntries(changes.filter(c => !c.undo).map(c => [c.cell, was[c.cell] ?? got.get(c.cell)])), metadataValue = JSON.stringify({ uid: own.uid, cells });
     requests.push(own.tag ? { updateDeveloperMetadata: { dataFilters: [{ developerMetadataLookup: { metadataId: own.tag.id } }], developerMetadata: { metadataValue }, fields: 'metadataValue' } } : { createDeveloperMetadata: { developerMetadata: { metadataKey: MAKER, metadataValue, location: { spreadsheet: true }, visibility: 'DOCUMENT' } } });
   }
-  try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); throw e; }
+  try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); if (e.code !== 'google' || !await landed(env, id, changes)) throw e; }
   return { n: changes.length };
 }
 const LOOK = 'note,userEnteredValue,userEnteredFormat(backgroundColor,backgroundColorStyle,textFormat(bold,foregroundColor,foregroundColorStyle))', letter = n => { let t = ''; while (n > 0) { n--; t = String.fromCharCode(65 + n % 26) + t; n = Math.floor(n / 26); } return t; };
@@ -140,7 +146,7 @@ export async function restore(env, id, list) {
     if (Object.keys(fmt).length) cell.userEnteredFormat = fmt;
     return { updateCells: { rows: [{ values: [cell] }], fields: fields.join(','), start: { sheetId: gid[tab], rowIndex: +row - 1, columnIndex: colNum(col) - 1 } } };
   });
-  try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); throw e; }
+  try { await g(env, `${S(id)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) }); } catch (e) { IDS.delete(id); if (e.code !== 'google' || !await landed(env, id, list.map(c => ({ cell: c.cell, from: c.to, to: val(c.was?.v) })))) throw e; }
 }
 /** ชื่อแท็บของไฟล์เปลี่ยน (อัปเดต Sheet เก่า) ต้องถามเลขแท็บใหม่ */
 export const forgetTabs = id => IDS.delete(id);

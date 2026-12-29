@@ -2,7 +2,7 @@
 // ย้อนกลับได้เฉพาะรายการบนสุดที่เป็นการซื้อขาย อัปเวล หรือ Rest และทุกช่องยังเป็นค่าที่เว็บเขียนไว้ ค่าก่อนเขียนเก็บไว้กับรายการล่าสุดรายการเดียว
 import { bad } from './err.js';
 const KEEP = 200;
-let ready = false;
+let ready = false, locks = false;
 async function db(env) {
   if (!env.ATLAS_NOTES) bad('history_db', 503);
   if (!ready) { await env.ATLAS_NOTES.batch(['CREATE TABLE IF NOT EXISTS desk_log (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, sheet TEXT NOT NULL, at INTEGER NOT NULL, uid TEXT NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, rows TEXT NOT NULL, cells TEXT)', 'CREATE INDEX IF NOT EXISTS desk_log_key ON desk_log (key, id)'].map(s => env.ATLAS_NOTES.prepare(s))); ready = true; }
@@ -44,4 +44,17 @@ export function restRows(before, changes) {
   }
   const both = [...out].filter(x => add.has(x)); for (const x of both) { out.delete(x); add.delete(x); }
   return [['เตรียม', on], ['เลิกเตรียม', off], ['เพิ่ม', [...add]], ['เอาออก', [...out]]].filter(x => x[1].length).map(([k, v]) => `${k}: ${v.join(', ')}`);
+}
+
+/** ทำทีละคนต่อ Sheet (หรือต่อคำขอ Rebuild) กดพร้อมกัน = คนหลังรอ แล้วอ่านค่าใหม่ก่อนตรวจ / D1 ใช้ไม่ได้ = ทำต่อโดยไม่กัน */
+export async function locked(env, key, f) {
+  const me = crypto.randomUUID(); let d = null, got = false;
+  try {
+    d = env.ATLAS_NOTES || null; if (d && !locks) { await d.prepare('CREATE TABLE IF NOT EXISTS desk_lock (key TEXT PRIMARY KEY, who TEXT NOT NULL, until INTEGER NOT NULL)').run(); locks = true; }
+    for (let n = 0; d && !got; n++) {
+      const now = Date.now(), x = await d.prepare('INSERT INTO desk_lock (key, who, until) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET who=excluded.who, until=excluded.until WHERE desk_lock.until < ?').bind(key, me, now + 12e4, now).run(); got = !!x.meta?.changes;
+      if (!got) { if (n >= 12) bad('saving', 409); await new Promise(r => setTimeout(r, 1000)); }
+    }
+  } catch (e) { if (e.code === 'saving') throw e; console.error('lock ' + (e && e.message)); }
+  try { return await f(); } finally { if (got) try { await d.prepare('DELETE FROM desk_lock WHERE key=? AND who=?').bind(key, me).run(); } catch (e) { console.error('lock ' + (e && e.message)); } }
 }

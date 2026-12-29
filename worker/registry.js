@@ -1,5 +1,6 @@
 // ทะเบียนตัวละครใน Notion / secret: NOTION_TOKEN
 import { bad } from './err.js';
+import { ask } from './net.js';
 import { sheetId } from '../js/sheet21.js';
 
 const plain = p => (p?.title || p?.rich_text || []).map(t => t.plain_text).join('').trim();
@@ -14,10 +15,10 @@ export async function registry(env, fresh) {
   if (!fresh && cache && cache.until > Date.now()) return cache.rows;
   const rows = []; let cursor;
   do {
-    const r = await fetch(`https://api.notion.com/v1/databases/${env.REGISTRY_DB}/query`, {
+    const r = await ask(`https://api.notion.com/v1/databases/${env.REGISTRY_DB}/query`, {
       method: 'POST', headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' },
       body: JSON.stringify({ page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) }),
-    });
+    }, { read: true });
     if (!r.ok) { console.error('notion ' + r.status + ' ' + (await r.text()).slice(0, 200)); bad('notion', 503); }
     const j = await r.json(); rows.push(...j.results.map(x => ({ ...rowOf(x.properties), page: x.id }))); cursor = j.has_more ? j.next_cursor : null;
   } while (cursor);
@@ -26,12 +27,12 @@ export async function registry(env, fresh) {
 }
 /** เปลี่ยนช่อง "ประเภท Sheet" ของแถวที่ใช้ไฟล์นี้ หลังอัปเดต Sheet เก่าหรือย้อนกลับ */
 export async function setType(env, sheet, type) {
-  for (const r of (await registry(env, true)).filter(x => x.sheet === sheet && x.type !== type)) { const a = await fetch('https://api.notion.com/v1/pages/' + r.page, { method: 'PATCH', headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: JSON.stringify({ properties: { 'ประเภท Sheet': { select: { name: type } } } }) }); if (!a.ok) { console.error('notion type ' + a.status + ' ' + (await a.text()).slice(0, 200)); bad('notion', 503); } }
+  for (const r of (await registry(env, true)).filter(x => x.sheet === sheet && x.type !== type)) { const a = await ask('https://api.notion.com/v1/pages/' + r.page, { method: 'PATCH', headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: JSON.stringify({ properties: { 'ประเภท Sheet': { select: { name: type } } } }) }); if (!a.ok) { console.error('notion type ' + a.status + ' ' + (await a.text()).slice(0, 200)); bad('notion', 503); } }
   cache = null;
 }
 const rich = v => ({ rich_text: v ? [{ text: { content: String(v).slice(0, 1900) } }] : [] }), today = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
 async function send(env, method, path, body) {
-  const r = await fetch('https://api.notion.com/v1/' + path, { method, headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await ask('https://api.notion.com/v1/' + path, { method, headers: { Authorization: 'Bearer ' + String(env.NOTION_TOKEN || '').trim(), 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   cache = null; if (!r.ok) { console.error('notion row ' + r.status + ' ' + (await r.text()).slice(0, 300)); bad('notion', 503); }
 }
 /** หลังอัปเดตการ์ด: ลิงก์ Sheet, Class, ประเภท, วันที่ (ชื่อและผู้เล่นไม่แตะ) */
