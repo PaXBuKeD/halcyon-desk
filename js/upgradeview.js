@@ -9,24 +9,24 @@ const NAMES = { 1.4: 'GSheet v1.4 ของ Avrae', 2.1: 'GSheet v2.1 ของ 
 
 export async function upgradeView(box, r, path, db, share) {
   const api = path + '/upgrade', link = r.char.link, id = (/\/d\/([\w-]+)/.exec(link) || [])[1] || '', copy = `https://docs.google.com/spreadsheets/d/${id}/copy`, fix = { sub: {} }, skip = new Set();
-  let info = await call('GET', api), err = '', pct = -1, done = null, plan = null, s = null, at = 0;
-  const list = (a, t = 'li') => a.map(x => `<${t}>${esc(x)}</${t}>`).join(''), errBox = () => (err ? `<p class="err" role="alert">${esc(err)}</p>` : '');
+  let info = await call('GET', api), err = '', out = false, pct = -1, done = null, plan = null, s = null, at = 0;
+  const list = (a, t = 'li') => a.map(x => `<${t}>${esc(x)}</${t}>`).join(''), errBox = () => (err ? `<p class="err" role="alert">${esc(err)}${out ? ' <button class="main sm" data-do="login">เข้าสู่ระบบด้วย Discord</button>' : ''}</p>` : '');
   const bar = () => `<section class="link"><h2>Tally กำลังอัปเดต Sheet</h2><p><progress max="100" value="${pct}"></progress> ${pct}%</p><p class="mut">ใช้เวลาประมาณ 1 นาที เปิดหน้านี้ทิ้งไว้จนเสร็จ ถ้าหน้าปิดไปก่อน กลับมาหน้าเดิมแล้วกดทำต่อได้</p></section>`;
   /** ขั้นละ 1 คำขอ ส่งซ้ำได้ ไม่ทำซ้อน */
   const send = async body => { for (const ms of [3000, 12000, 30000, 0]) { try { return await call('POST', api, body); } catch (e) { if (!ms || !['network', 'server', 'google', 'google_busy'].includes(e.code)) throw e; await wait(ms); } } };
   async function run() {
-    working = true; err = ''; pct = 0; draw(); const total = info.steps + 3; let k = 0; const tick = () => { pct = Math.min(99, Math.round(++k / total * 100)); const e = box.querySelector('progress'); if (e) { e.value = pct; e.parentElement.lastChild.textContent = ` ${pct}%`; } };
+    working = true; err = ''; out = false; pct = 0; draw(); const total = info.steps + 3; let k = 0; const tick = () => { pct = Math.min(99, Math.round(++k / total * 100)); const e = box.querySelector('progress'); if (e) { e.value = pct; e.parentElement.lastChild.textContent = ` ${pct}%`; } };
     try {
       for (let n = 0; n !== 'fill';) { n = (await send({ act: 'step', n })).next; k = n === 'fill' ? info.steps : Math.max(k, n - 1); tick(); }
       const c = plan.changes; for (let i = 0; i < Math.max(1, c.length); i += 450) { await send({ act: 'fill', changes: c.slice(i, i + 450), ...(i ? {} : { attack: plan.attack, gear: plan.gear, own: plan.own }) }); tick(); }
       const f = await send({ act: 'finish' }); pct = -1; let n = f; for (const ms of [2000, 8000, 20000]) { if (n.sheet) break; await wait(ms); n = await call('GET', path).catch(() => n); }
       done = { sheet: n.sheet, type: f.type, diff: n.sheet ? valueDiff(s, n.sheet) : null }; info = { ...info, state: 'new', undo: true };
-    } catch (e) { if (!e.code) console.error(e); pct = -1; err = e.message + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : ''); at = 1; try { info = { ...info, state: (await call('GET', api)).state }; } catch { /* อ่านไม่ได้ ใช้ของเดิม */ } }
+    } catch (e) { if (!e.code) console.error(e); pct = -1; out = e.code === 'login'; err = (out ? 'เข้าสู่ระบบหมดอายุแล้ว ล็อกอินแล้วกลับมากดทำต่อได้' : e.message) + (e.cells?.[0]?.cell ? ` (ช่อง ${e.cells[0].cell})` : ''); at = 1; try { info = { ...info, state: (await call('GET', api)).state }; } catch { /* อ่านไม่ได้ ใช้ของเดิม */ } }
     working = false; draw(); scrollTo(0, 0);
   }
   async function undo() {
-    if (!confirm('ลบแท็บใหม่ทั้งหมดแล้วกลับไปใช้แท็บเก่า สิ่งที่แก้หลังอัปเดตจะหายไป ทำต่อไหม?')) return; working = true; err = ''; const b = box.querySelector('[data-u=undo]'); if (b) { b.disabled = true; b.textContent = 'กำลังย้อนกลับ…'; }
-    try { await send({ act: 'undo' }); info = await call('GET', api); done = null; at = 0; err = ''; } catch (e) { err = e.message; } working = false; draw();
+    if (!confirm('ลบแท็บใหม่ทั้งหมดแล้วกลับไปใช้แท็บเก่า สิ่งที่แก้หลังอัปเดตจะหายไป ทำต่อไหม?')) return; working = true; err = ''; out = false; const b = box.querySelector('[data-u=undo]'); if (b) { b.disabled = true; b.textContent = 'กำลังย้อนกลับ…'; }
+    try { await send({ act: 'undo' }); info = await call('GET', api); done = null; at = 0; err = ''; } catch (e) { err = e.message; out = e.code === 'login'; } working = false; draw();
   }
   const undoBox = () => (info.undo ? `<section class="link"><h2>ย้อนกลับไปใช้ Sheet เก่า</h2><p>แท็บเก่ายังอยู่ครบในไฟล์ ชื่อขึ้นต้นด้วย "เก่า" และซ่อนไว้ (ดูได้ที่ปุ่ม ☰ มุมซ้ายล่างของ Google Sheets) ย้อนกลับได้จนกว่าจะลบแท็บเหล่านั้น สิ่งที่แก้หลังอัปเดตจะไม่ตามกลับไป</p>${info.state === 'new' ? errBox() : ''}<p><button data-u="undo">ย้อนกลับ</button></p></section>` : '');
   function finished() {

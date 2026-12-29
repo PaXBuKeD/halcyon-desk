@@ -64,3 +64,4 @@ dialog{color:var(--ink);background:var(--panel);border:1px solid var(--line);bor
 @media(max-width:760px){.own{grid-template-columns:1fr 1fr}.two{flex-wrap:wrap}}
 pre.cc{background:#0f0b08;border:1px solid var(--line);border-radius:6px;padding:12px 14px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;margin:12px 0}td label{display:flex;gap:10px;align-items:center;min-height:32px;cursor:pointer}td label input{width:auto;flex:none}details summary{cursor:pointer;margin-top:12px}
 section.ccl{margin-top:28px}.ccl td,.ccl th{padding-right:16px}
+@media(max-width:560px){.tabs{flex-wrap:wrap;gap:0 18px}.tabs a{white-space:nowrap}.cmp tr{display:grid;grid-template-columns:1fr 1fr}.cmp th[scope=row]{grid-column:1/-1;padding-bottom:0;border:0}.cmp thead th:first-child{display:none}.cmp td{width:auto}.cmp td[colspan]{grid-column:1/-1}}
