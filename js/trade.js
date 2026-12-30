@@ -105,7 +105,7 @@ export function tradePlan(s, log, notes = {}) {
   return out;
 }
 
-export const plain = (t, n = 80) => String(t ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[*_~`|\\<>[\]#]/g, '').replace(/:\/\//g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+export const plain = (t, n = 80) => String(t ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/[*_~`|\\<>[\]#]/g, '').replace(/:\/\//g, ' ').replace(/\s+/g, ' ').trim().slice(0, n).replace(/[\ud800-\udbff]$/, ''); // ไม่ทิ้ง emoji ครึ่งตัวไว้ท้ายข้อความ
 /** โพสต์ของ Tally ใน thread (รูปแบบเดียวกับร้านค้าของ Character Builder) */
 export function tradeText(who, p) {
   const has = a => p.lines.some(l => l.act === a), did = [has('buy') && has('sell') ? 'ซื้อขายของ' : has('buy') ? 'ซื้อของ' : has('sell') ? 'ขายของ' : '', has('hire') ? 'ใช้บริการร่าย Spell' : ''].filter(Boolean).join('และ');

@@ -1,16 +1,17 @@
 // การ์ดตัวละครบนหัวโพสต์ (Discord embed) และแท็กของ forum สร้างจากช่องในแท็บ v2.1 ของ Sheet (ย้ายมาจาก Character Builder 27 ธ.ค. 2026)
 const SHEET_URL = (id) => `https://docs.google.com/spreadsheets/d/${id}/edit?gid=359784640#gid=359784640`;
 const clean = (s) => String(s ?? '').trim();
+const cut = (s, n) => clean(s).slice(0, n).replace(/[\ud800-\udbff]$/, '');
 const isUrl = (s) => /^https:\/\/\S+\.\S+/.test(clean(s));
 
 export function headerEmbed(c, sheetId) {
-  const f = (name, value, inline = true) => (clean(value) && clean(value) !== '-' ? { name, value: clean(value).slice(0, 1000), inline } : null);
+  const f = (name, value, inline = true) => (clean(value) && clean(value) !== '-' ? { name, value: cut(value, 500), inline } : null);
   const looks = [['ตา', c.F150], ['ผม', c.I150], ['ผิว', c.L150], ['สูง', c.F148], ['หนัก', c.I148]]
     .filter(([, v]) => clean(v)).map(([k, v]) => `${k} ${clean(v)}`).join(' · ');
   const e = {
-    title: clean(c.C6) || 'Character',
+    title: cut(c.C6, 250) || 'Character',
     color: 0xc8963e,
-    description: `สมาชิกของ The Halcyon Society${clean(c.T5) ? ` · ${clean(c.T5)}` : ''}`,
+    description: `สมาชิกของ The Halcyon Society${clean(c.T5) ? ` · ${cut(c.T5, 500)}` : ''}`,
     fields: [
       f('Class & Level', c.T5),
       f('Species', c.T7),

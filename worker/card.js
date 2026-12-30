@@ -52,7 +52,7 @@ export async function newPost(env, b) {
   const uid = String(b.uid || '').trim(), type = v.is21 ? 'GSheet 2.1' : 'Sheet เก่า'; if (!/^\d{15,21}$/.test(uid)) bad('bad_uid');
   const player = '@' + (String(b.player || '').trim().replace(/^@/, '').slice(0, 60) || bad('no_player')), first = `**Player:** <@${uid}>`; let thread = String(b.thread || '');
   if (thread) { if (!/^\d{15,22}$/.test(thread) || rows.some(r => r.thread === thread)) bad('no_char', 404); if (!(await starter(env, thread)).content.includes(uid)) bad('no_char', 404); }
-  else thread = await createPost(env, { thread_name: v.C6.slice(0, 100), applied_tags: forumTags(v), content: first, embeds: [embed], allowed_mentions: { users: [uid] }, ...(pic.attachments ? { attachments: pic.attachments } : {}) }, pic.file);
+  else thread = await createPost(env, { thread_name: v.C6.slice(0, 100).replace(/[\ud800-\udbff]$/, ''), applied_tags: forumTags(v), content: first, embeds: [embed], allowed_mentions: { users: [uid] }, ...(pic.attachments ? { attachments: pic.attachments } : {}) }, pic.file);
   const url = `https://discord.com/channels/${env.GUILD_ID}/${thread}`, out = { ok: true, thread, url, name: v.C6, links: true, saved: true }; // ตั้งแต่ตรงนี้โพสต์อยู่ใน Discord แล้ว ห้ามตอบว่าไม่สำเร็จ
   try { await starter(env, thread, { method: 'PATCH', body: { content: cardText(env, thread, first, type), allowed_mentions: { parse: [] } } }); } catch { out.links = false; }
   try { await addRow(env, { name: v.C6, player, uid, cls: v.T5, type, link: LINK(id), thread: url, img: https(b.img) || https(v.C176), own: https(b.img) }); } catch { out.saved = false; }
