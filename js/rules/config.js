@@ -1,7 +1,14 @@
 // แหล่งข้อมูลกฎ ให้ตรงกับ js/config.js ของ Character Builder
+// ล็อกรุ่นข้อมูลไว้ที่ commit เดียวกับ Builder ข้อมูลตรงกันและใช้แคชร่วมกัน เมื่อ Builder ขยับ PIN ให้แก้ตามที่นี่ด้วย
+const PIN = {
+  data: '0f39b6990933ece4bd4f3a608f741eefd26a9723', // 5etools-mirror-3/5etools-src
+  homebrew: '3dca7822c20efa360e3476ee1b7fdee7c01ab5d6', // TheGiddyLimit/homebrew
+};
+const RAW = 'https://raw.githubusercontent.com/';
 export const CONFIG = {
-  dataBase: 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/',
-  homebrewBase: 'https://raw.githubusercontent.com/TheGiddyLimit/homebrew/master/',
+  dataBase: `${RAW}5etools-mirror-3/5etools-src/${PIN.data}/data/`,
+  homebrewBase: `${RAW}TheGiddyLimit/homebrew/${PIN.homebrew}/`,
+  unpin: [[`/${PIN.data}/`, '/main/'], [`/${PIN.homebrew}/`, '/master/']], // ใช้เมื่อไฟล์ที่ commit นั้นหายไป
   homebrewFiles: [
     'collection/D&D Beyond; D&D Beyond Drops.json',
     "collection/Griffin Macaulay; The Griffon's Saddlebag, Book 1 - 2024.json",
