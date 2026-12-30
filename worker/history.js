@@ -14,8 +14,9 @@ export async function note(env, { key, sheet, user, kind, title, rows = [], cell
   if (!env.ATLAS_NOTES) return;
   try {
     const d = await db(env), r = rows.map(x => String(x).slice(0, 600)).filter(Boolean).slice(0, 80);
+    let js = cells ? JSON.stringify(cells) : null; if (js && new TextEncoder().encode(js).length > 18e5) js = null; // D1 รับแถวละไม่เกิน 2 MB ใหญ่กว่านั้นยังจดประวัติ แค่ย้อนกลับไม่ได้
     await d.batch([d.prepare('UPDATE desk_log SET cells=NULL WHERE key=? AND cells IS NOT NULL').bind(key),
-      d.prepare('INSERT INTO desk_log (key, sheet, at, uid, who, kind, title, rows, cells) VALUES (?,?,?,?,?,?,?,?,?)').bind(key, sheet, Date.now(), user.uid, user.name || '', kind, String(title).slice(0, 200), JSON.stringify(r), cells ? JSON.stringify(cells) : null),
+      d.prepare('INSERT INTO desk_log (key, sheet, at, uid, who, kind, title, rows, cells) VALUES (?,?,?,?,?,?,?,?,?)').bind(key, sheet, Date.now(), user.uid, user.name || '', kind, String(title).slice(0, 200), JSON.stringify(r), js),
       d.prepare('DELETE FROM desk_log WHERE key=? AND id NOT IN (SELECT id FROM desk_log WHERE key=? ORDER BY id DESC LIMIT ?)').bind(key, key, KEEP)]);
   } catch (e) { console.error('history ' + (e && e.message)); }
 }
