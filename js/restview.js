@@ -16,7 +16,7 @@ const stalled = f => new Promise((yes, no) => { let t; const tick = () => { clea
 /** โหลดข้อมูลกฎครั้งแรก (เก็บในเบราว์เซอร์ 7 วัน) */
 export function rules(onStep) {
   if (db) return Promise.resolve(db);
-  loading = loading || stalled(tick => fetch(new URL('./rules/campaign.json?v=75', import.meta.url)).then(r => r.json()).then(c => loadAll(c, (n, all) => { tick(); onStep?.(Math.min(99, Math.round(n / all * 100))); })).then(loadCompanions)).then(d => (db = d));
+  loading = loading || stalled(tick => fetch(new URL('./rules/campaign.json?v=76', import.meta.url)).then(r => r.json()).then(c => loadAll(c, (n, all) => { tick(); onStep?.(Math.min(99, Math.round(n / all * 100))); })).then(loadCompanions)).then(d => (db = d));
   loading.catch(() => { loading = null; }); return loading;
 }
 

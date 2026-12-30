@@ -140,8 +140,9 @@ export function buildSheetPayload(db, st, d, equip) {
     for (const it of shop.items) {
       if (it.magic) { items.push(it); continue; }
       const gn = gearSheetName(db, it.name);
-      if (gn && !(mi?.replaces === gn)) { armor.push(gn); src[gn] = it.name; } // Shield +1 replaces the plain Shield (AC once)
-      if (db.campaign.attacks.includes(it.name)) for (let q = 0; q < Math.min(it.qty, 1); q++) weapons.push(it.name);
+      if (gn && !(mi?.replaces === gn) && !armor.includes(gn)) { armor.push(gn); src[gn] = it.name; } // Shield +1 replaces the plain Shield (AC once)
+      const wn = /^(wooden )?staff$/i.test(it.name) ? 'Quarterstaff' : it.name; // a staff used as a focus is also a Quarterstaff (Player's Handbook 2024)
+      if (db.campaign.attacks.includes(wn) && it.qty > 0 && !weapons.includes(wn)) weapons.push(wn); // one row each, also when class and background both give one
       items.push(it);
     }
     if (mi) {
@@ -159,6 +160,7 @@ export function buildSheetPayload(db, st, d, equip) {
     if (fist && !weapons.some((n) => /^unarmed strike/i.test(n))) own.push('Unarmed Strike');
     if (own.length) weapons.splice(Math.max(0, Math.min(weapons.length, 5 - own.length)), 0, ...own);
     weapons.slice(0, 5).forEach((n, i) => { v[`R${32 + i}`] = n; if (!notes[`R${32 + i}`]) { const t = itemNote(db, n); if (t) notes[`R${32 + i}`] = t; } });
+    weapons.slice(5, 16).forEach((n, i) => { add[`B${3 + i}`] = n; const t = itemNote(db, n); if (t) addNotes[`B${3 + i}`] = t; }); // the rest: the attack list of the Additional tab
     writeInventory(db, { ...shop, items }, inv, invNotes);
   }
   // Level 5 start: the sheet has no Downtime cell, so the 40 DT goes into a note on the GP cell
@@ -169,7 +171,7 @@ export function buildSheetPayload(db, st, d, equip) {
   for (const [k, box] of Object.entries(BOXES)) wrapLines(D[k], box).slice(0, box.lines).forEach((t, i) => { if (t) v[box.cells(i)] = t; });
   if (D.alignment) v.AJ28 = D.alignment;
   Object.entries({ age: 'C148', height: 'F148', weight: 'I148', size: 'L148', gender: 'C150', eyes: 'F150', hair: 'I150', skin: 'L150', appearanceUrl: 'C176', symbolUrl: 'I176' })
-    .forEach(([k, c]) => { if (D[k]) v[c] = D[k]; });
+    .forEach(([k, c]) => { if (D[k] && !(/Url$/.test(k) && picProblem(D[k]))) v[c] = /Url$/.test(k) ? D[k].trim() : D[k]; });
 
   // the character itself rides along: the script keeps it in a hidden tab so the sheet can be opened in the web again
   const { sheet: _link, ...state } = st;
@@ -457,4 +459,12 @@ export function decodeImport(hash) {
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   const o = JSON.parse(new TextDecoder().decode(bytes));
   return o && o.state ? o : null;
+}
+
+/** Why a pasted picture link cannot go on the sheet, '' = fine (Tally takes up to 500 characters in a cell) */
+export function picProblem(url) {
+  const u = String(url || '').trim();
+  if (/^data:/i.test(u)) return 'นี่คือตัวไฟล์ภาพ ไม่ใช่ลิงก์ อัปโหลดภาพขึ้น Imgur/ImgBB แล้ววางลิงก์ของไฟล์ภาพ';
+  if (!/^https?:\/\/\S+$/i.test(u)) return 'ลิงก์ภาพต้องขึ้นต้นด้วย https:// และไม่มีช่องว่าง';
+  return u.length > 500 ? 'ลิงก์นี้ยาวเกิน 500 ตัวอักษร อัปโหลดภาพขึ้น Imgur/ImgBB แล้วใช้ลิงก์ใหม่ที่สั้นกว่า' : '';
 }

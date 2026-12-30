@@ -25,7 +25,7 @@ export const isCrafter = s => [...(s.lines || []).map(l => l.text), ...String(s.
  *  ของที่ร้านรับซื้อคืนเต็มราคา (Trade Good, Trade Bar, อัญมณี) ไม่ลด ไม่งั้นซื้อแล้วขายคืนได้กำไรไม่จำกัด */
 export function priced(e, crafter) {
   if (!e || !crafter || e.service || ['Potion', 'Spell Scroll', 'Trade Good / Bar'].includes(e.cat) || /^\s*(potion|elixir|spell scroll)\b/i.test(e.name) || isMagic(e.name) || FULL[norm(e.name)] || gem.has(norm(e.name))) return e;
-  const cp = Math.max(1, Math.round(e.cp * 0.8)); return cp < e.cp ? { ...e, cp, full: e.cp } : e;
+  const cp = e.cp < 1 ? e.cp * 0.8 : Math.max(1, Math.round(e.cp * 0.8)); return cp < e.cp ? { ...e, cp, full: e.cp } : e;
 }
 export const MAX_QTY = 999, MAX_LINES = 60;
 
