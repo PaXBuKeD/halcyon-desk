@@ -1,5 +1,5 @@
 // Tally โพสต์ลง thread ของตัวละครผ่าน webhook ของ forum ตัวละคร (secret: DISCORD_WEBHOOK)
-import { bad } from './err.js';
+import { bad, Err } from './err.js';
 const UA = 'DiscordBot (https://github.com/PaXBuKeD/halcyon-desk, 1.0)', HOOK = /^https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+$/;
 const url = env => { const u = String(env.DISCORD_WEBHOOK || '').trim().replace(/\/$/, ''); return HOOK.test(u) ? u : bad('no_webhook', 503); };
 export const hasHook = env => HOOK.test(String(env.DISCORD_WEBHOOK || '').trim().replace(/\/$/, ''));
@@ -37,7 +37,7 @@ export async function starter(env, thread, init) {
   for (let i = 0; ; i++) {
     const r = await fetch(`${url(env)}/messages/${thread}?thread_id=${thread}`, { headers: { 'User-Agent': UA }, ...(init ? { method: init.method, ...pack(init.body, init.file) } : {}), signal: AbortSignal.timeout(init?.file ? 20000 : 9000) }); if (r.ok) return r.json();
     const j = await r.json().catch(() => ({})); if (r.status === 429 && i < 3) { await new Promise(f => setTimeout(f, Math.min(5000, (Number(j.retry_after) || 1) * 1000 + 100))); continue; }
-    console.error(`card ${thread} ${r.status} ${j.code || ''}`); return bad(r.status === 404 ? 'card_not_ours' : 'post_failed', 502);
+    console.error(`card ${thread} ${r.status} ${j.code || ''}`); throw new Err(502, r.status === 404 ? 'card_not_ours' : 'post_failed', { http: r.status });
   }
 }
 /** ใส่ลิงก์ในการ์ด: มีอยู่แล้ว = ไม่แก้ / dry = ดูอย่างเดียว */

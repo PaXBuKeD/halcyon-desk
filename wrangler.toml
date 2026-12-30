@@ -28,7 +28,8 @@ BUG_CHANNEL = "1576893796879437926" # ห้องแจ้งบั๊ก
 CARD_LINKS = "on"
 
 [triggers]
-crons = ["*/10 * * * *"]
+# อันที่สอง: ตรวจว่า Class และ Level ในทะเบียนกับการ์ดตรงกับ Sheet (FOLLOW ใน worker/worker.js)
+crons = ["*/10 * * * *", "5-59/10 * * * *"]
 
 # โน้ตลับของ DM และประวัติการแก้ของ Halcyon Atlas (ตาราง atlas_notes, atlas_log) และสมุดบันทึก DM (ตาราง codex_) ใช้ฐาน D1 เดียวกับ Halcyon Bastion
 [[d1_databases]]

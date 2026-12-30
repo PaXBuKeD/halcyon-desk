@@ -78,5 +78,17 @@ if (process.argv.includes('--serve')) { sheets[ID('r')] = { tab: 'v2.1', C6: 'Bo
     delete msgs[T(2)]; r = await go({ ...ok, waive: true, why: 'กฎเปลี่ยน' }); assert.equal(r.s, 200, r.error); assert.equal(r.card.code, 'card_not_ours'); assert.equal(rb.length, 2); assert.equal(rb[1].properties['ขอยกเว้นเดือนละครั้ง'].checkbox, true);
     rb[1].properties['สถานะ'].select.name = 'รอตรวจ'; assert.equal((await go({ ...ok, waive: true, why: 'x' })).error, 'rebuild_wait_dm'); rb[1].properties['สถานะ'].select.name = 'ผ่าน';
   });
+  await t('แก้ Level ใน Sheet เอง: รอบตรวจแก้ทะเบียนและการ์ด คงภาพเดิม ตรงแล้วไม่แตะ การ์ดหายก็ยังแก้ทะเบียน สะดุดชั่วคราวลองใหม่รอบหน้า', async () => {
+    const { followAll, followSheet, clsOf } = await import('../worker/card.js'), cls = i => reg[i].properties['Class / Level'].rich_text[0].plain_text, res = (r, th) => r.list.find(x => x.thread === th).res;
+    assert.deepEqual([clsOf('Openhand Monk', '7'), clsOf('Life Cleric 5', '6'), clsOf('Monk', ''), clsOf('', '3'), clsOf('Monk', '99')], ['Openhand Monk 7', 'Life Cleric 5', 'Monk', '', 'Monk']);
+    await followAll(env); const m = msgs[T(1)]; m.embeds = [{ title: 'Maren', image: { url: 'https://cdn.test/a/own.png?ex=1' } }]; m.attachments = [{ id: '5', filename: 'own.png', url: 'https://cdn.test/a/own.png?ex=2' }]; Object.assign(sheets[ID('a')], { T5: 'Life Cleric 6', C176: 'https://img.test/n.png' }); let k = patches.length;
+    let r = await followAll(env); assert.equal(res(r, T(1)), 'changed'); assert.equal(cls(0), 'Life Cleric 6'); assert.equal(patches.length, k + 1); const p = patches.at(-1); assert.equal(p.embeds[0].image.url, 'attachment://own.png'); assert(!p.file && !('attachments' in p)); assert.equal(p.embeds[0].fields[0].value, 'Life Cleric 6');
+    r = await followAll(env); assert(r.list.every(x => x.res === 'same'), JSON.stringify(r)); assert.equal(patches.length, k + 1);
+    Object.assign(sheets[ID('a')], { T5: 'Life Cleric', AL6: '7' }); assert.equal(await followSheet(env, T(1)), 'changed'); assert.equal(cls(0), 'Life Cleric 7');
+    const keep = msgs[T(1)]; delete msgs[T(1)]; sheets[ID('a')].AL6 = '8'; assert.equal(res(await followAll(env), T(1)), 'row_only'); assert.equal(cls(0), 'Life Cleric 8'); msgs[T(1)] = keep;
+    sheets[ID('a')].AL6 = '9'; const real = globalThis.fetch; globalThis.fetch = async (u, i) => (String(u).includes('/messages/') ? new Response('{}', { status: 503 }) : real(u, i)); assert.equal(res(await followAll(env), T(1)), 'post_failed'); globalThis.fetch = real; assert.equal(cls(0), 'Life Cleric 8'); assert.equal(res(await followAll(env), T(1)), 'changed');
+    reg[0].properties['สถานะ'].select.name = 'Retired'; sheets[ID('a')].AL6 = '10'; assert(!(await followAll(env)).list.some(x => x.thread === T(1))); assert.equal(await followSheet(env, T(1)), 'skip'); reg[0].properties['สถานะ'].select.name = 'Active'; Object.assign(sheets[ID('a')], { T5: '' }); assert.equal(res(await followAll(env), T(1)), 'same'); assert.equal(cls(0), 'Life Cleric 9');
+    sheets[ID('a')].T5 = 'Life Cleric 11'; const wait = []; let went = 0; globalThis.fetch = async (u, i) => { if (!/oauth2/.test(u)) went++; return real(u, i); }; worker.scheduled({ cron: '5-59/10 * * * *', scheduledTime: 0 }, env, { waitUntil: x => wait.push(x) }); await Promise.all(wait); globalThis.fetch = real; assert.equal(cls(0), 'Life Cleric 11'); assert(went < 50);
+  });
   console.log(`ผ่านครบ ${n} ข้อ`);
 }

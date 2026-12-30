@@ -15,7 +15,7 @@ import * as UP from './upgrade.js';
 import * as AT from './atlas.js';
 import * as CAL from './calendar.js';
 import * as CX from './codex.js';
-import { updateCard, newPost } from './card.js';
+import { updateCard, newPost, followSheet, followAll } from './card.js';
 import { rebuildText } from '../js/rebuildtext.js';
 import { tradePlan, tradeText, coinText, stamp, plain } from '../js/trade.js';
 import { levelText, undoText } from '../js/leveltext.js';
@@ -85,7 +85,7 @@ async function levelUp(env, id, body, thread, by) {
   if (!t || levelOf(t.to) !== (s.level || 0) + 1 || (s.level || 0) >= 20) bad('bad_level', 409);
   const changes = [...body.changes]; if (body.dt) { if (!Number.isInteger(s.dt) || s.dt < DT) bad('no_dt', 409); changes.push({ cell: 'v2.1!AE7', from: s.cells.AE7, to: s.dt - DT }); }
   await writeNoted(env, id, changes, by, { kind: 'level', title: `อัปเป็น Level ${(s.level || 0) + 1}`, rows: [`${s.cls} → ${t.to}`, ...(Array.isArray(body.picks) ? body.picks : []).filter(p => Array.isArray(p) && Array.isArray(p[1])).slice(0, 24).map(([k, v]) => `${plain(k, 60)}: ${v.slice(0, 40).map(x => plain(x)).filter(Boolean).join(', ')}`), body.dt ? `ใช้ ${DT} DT เหลือ ${s.dt - DT} DT` : ''] });
-  const now = await reopen(env, id), n = now.sheet || {}; return { ...await tell(env, thread, levelText({ name: s.name, from: s.cls, to: t.to, level: (s.level || 0) + 1, hpWas: s.hp, hp: n.hp, dt: body.dt ? [s.dt, s.dt - DT] : null, picks: body.picks }, plain)), ...now };
+  const now = await reopen(env, id), n = now.sheet || {}; return { ...await tell(env, thread, levelText({ name: s.name, from: s.cls, to: t.to, level: (s.level || 0) + 1, hpWas: s.hp, hp: n.hp, dt: body.dt ? [s.dt, s.dt - DT] : null, picks: body.picks }, plain)), ...(thread ? { card: await followSheet(env, thread) } : {}), ...now };
 }
 async function repost(env, token) { const t = await verify(token, env.SESSION_SECRET, 'post') || bad('post_expired', 410); await post(env, t.thread, t.text); return { ok: true }; }
 /** ก่อนบันทึกทุกครั้ง ถ้าสูตรใน Sheet เป็นรุ่นเก่า อัปเดตให้ก่อน แล้วค่อยอ่านค่าไปคิดต่อ */
@@ -116,7 +116,7 @@ async function undoLast(env, user, kind, id, b) {
     const x = await HI.take(env, t.key, t.sheet, b.id); try { await restore(env, t.sheet, x.cells); } catch (e) { await HI.giveBack(env, x); throw e; }
     await HI.note(env, { key: t.key, sheet: t.sheet, user, kind: 'undo', title: `ย้อนกลับ: ${x.title}`, rows: JSON.parse(x.rows) }); return x;
   });
-  const now = await reopen(env, t.sheet); return { ...(r.kind === 'rest' ? {} : await tell(env, t.thread, undoText(now.sheet?.name, r, plain))), ...now };
+  const now = await reopen(env, t.sheet); return { ...(r.kind === 'rest' ? {} : await tell(env, t.thread, undoText(now.sheet?.name, r, plain))), ...(r.kind === 'level' && t.thread ? { card: await followSheet(env, t.thread) } : {}), ...now };
 }
 /** หน้าสรุปปาร์ตี้ของ DM: อ่านตัวละ 1 คำขอ (โควตา Google 60 ครั้งต่อนาทีรวมทุกคน) */
 const PARTY = 8;
@@ -194,7 +194,7 @@ async function rebuildAct(env, user, kind, id, b) {
   });
   let marked = true; try { await RB.decide(env, wait.id, 'ผ่าน', user.name, String(b.msg || '')); } catch { try { await RB.decide(env, wait.id, 'ผ่าน', user.name, String(b.msg || '')); } catch { marked = false; } }
   const now = await reopen(env, t.sheet), rows = (Array.isArray(b.rows) ? b.rows : []).filter(Array.isArray); if (now.sheet?.hp && now.sheet.hp !== s.hp) rows.push(['HP สูงสุด', String(s.hp ?? '–'), String(now.sheet.hp)]);
-  return { marked, ...(f?.n ? { formulas: f } : {}), ...await tell(env, t.thread, rebuildText({ name: now.sheet?.name || s.name, rows, gone: b.gone, dm: user.name }, plain)), ...now };
+  return { marked, ...(f?.n ? { formulas: f } : {}), ...await tell(env, t.thread, rebuildText({ name: now.sheet?.name || s.name, rows, gone: b.gone, dm: user.name }, plain)), ...(t.thread ? { card: await followSheet(env, t.thread) } : {}), ...now };
 }
 /** อัปเดต Sheet เก่าเป็น GSheet 2.1 ในไฟล์เดิม (worker/upgrade.js) เจ้าของหรือ DM เท่านั้น */
 async function upgradeTarget(env, user, kind, id) {
@@ -205,7 +205,7 @@ async function upgradeTarget(env, user, kind, id) {
 async function upgrade(env, user, kind, id, b) {
   const t = await upgradeTarget(env, user, kind, id); if (!b) return UP.look(env, t.sheet, TEMPLATE);
   if (b.act === 'step' || b.act === 'fill') try { return await HI.locked(env, t.sheet, () => (b.act === 'step' ? UP.step(env, t.sheet, b.n, TEMPLATE) : UP.fill(env, t.sheet, b))); } catch (e) { throw e.code === 'not_21' ? new Err(409, 'upgrade_google', { step: b.act === 'step' ? b.n : 'fill' }) : e; }
-  if (b.act === 'finish') { const r = await HI.locked(env, t.sheet, () => UP.finish(env, t.sheet)); await HI.note(env, { key: id, sheet: t.sheet, user, kind: 'upgrade', title: 'อัปเดต Sheet เป็น GSheet 2.1' }); let type = true; if (!t.test) try { await setType(env, t.sheet, 'GSheet 2.1'); } catch { type = false; } return { ...r, type, ...await reopen(env, t.sheet) }; }
+  if (b.act === 'finish') { const r = await HI.locked(env, t.sheet, () => UP.finish(env, t.sheet)); await HI.note(env, { key: id, sheet: t.sheet, user, kind: 'upgrade', title: 'อัปเดต Sheet เป็น GSheet 2.1' }); let type = true; if (!t.test) try { await setType(env, t.sheet, 'GSheet 2.1'); } catch { type = false; } if (!t.test) await followSheet(env, id); return { ...r, type, ...await reopen(env, t.sheet) }; }
   if (b.act === 'undo') { const r = await HI.locked(env, t.sheet, () => UP.undo(env, t.sheet)); await HI.note(env, { key: id, sheet: t.sheet, user, kind: 'upgrade', title: 'ย้อนกลับไปใช้ Sheet เก่า' }); if (!t.test) try { await setType(env, t.sheet, 'Sheet เก่า'); } catch { /* เปลี่ยนใน Notion เองได้ */ } return r; }
   return bad('bad_kind');
 }
@@ -361,4 +361,5 @@ async function handle(req, env) {
     console.error(e && e.stack); return json({ error: 'server' }, 500);
   }
 }
-export default { fetch: handle, scheduled: (e, env, ctx) => ctx.waitUntil(env.CARD_LINKS === 'on' ? linkCards(env, { part: Math.floor((e.scheduledTime || 0) / 6e5) }) : Promise.resolve()), _sign: sign, _forget: forget };
+const FOLLOW = '5-59/10 * * * *'; // ตรงกับ wrangler.toml
+export default { fetch: handle, scheduled: (e, env, ctx) => ctx.waitUntil(e.cron === FOLLOW ? followAll(env, Math.floor((e.scheduledTime || 0) / 6e5)) : env.CARD_LINKS === 'on' ? linkCards(env, { part: Math.floor((e.scheduledTime || 0) / 6e5) }) : Promise.resolve()), _sign: sign, _forget: forget };

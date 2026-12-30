@@ -5,13 +5,15 @@ import { registry, saveRow, addRow } from './registry.js';
 import { starter, createPost, cardText } from './discord.js';
 import { headerEmbed, forumTags } from '../js/cardembed.js';
 import { sheetId, SIGN } from '../js/sheet21.js';
-const KEYS = ['C6', 'T5', 'T7', 'AJ11', 'C148', 'C150', 'AE5', 'F148', 'I148', 'L148', 'F150', 'I150', 'L150', 'C176', 'I176'];
+const KEYS = ['AL6', 'C6', 'T5', 'T7', 'AJ11', 'C148', 'C150', 'AE5', 'F148', 'I148', 'L148', 'F150', 'I150', 'L150', 'C176', 'I176'];
 const LINK = id => `https://docs.google.com/spreadsheets/d/${id}/edit`, https = v => (/^https:\/\/[^\s"<>]{4,1000}$/.test(String(v || '').trim()) ? String(v).trim() : '');
+/** Sheet เก่าหลายไฟล์เขียนแต่ชื่อ Class ส่วน Level อยู่ช่อง LEVEL จึงต่อเลขให้ */
+export const clsOf = (cls, level) => { const c = String(cls || '').replace(/\s+/g, ' ').trim(); return c && !/\d/.test(c) && /^([1-9]|1\d|20)$/.test(level) ? `${c} ${level}` : c; };
 /** อ่านช่องที่การ์ดใช้ Sheet ต้องเปิดให้คนมีลิงก์ดูได้หรือแชร์ให้บอท / Sheet เก่าบางไฟล์ไม่มีแท็บ v2.1 ใช้แท็บแรก */
 async function cells(env, id) {
   const read = async tab => { const t = tab.replace(/'/g, "''"), j = await g(env, `${S(id)}/values:batchGet?${q([...KEYS, SIGN.cell].map(k => `'${t}'!${k}:${k}`))}&valueRenderOption=FORMATTED_VALUE`); const v = Object.fromEntries([...KEYS, SIGN.cell].map((k, i) => [k, String(j.valueRanges?.[i]?.values?.[0]?.[0] ?? '').trim()])); v.is21 = v[SIGN.cell].startsWith(SIGN.starts); return v; };
   let v; try { v = await read('v2.1'); } catch (e) { if (!(e instanceof Err) || e.code !== 'not_21') throw e; const j = await g(env, `${S(id)}?fields=${encodeURIComponent('sheets.properties(title,hidden)')}`); v = await read((j.sheets.find(s => !s.properties.hidden) || j.sheets[0]).properties.title); }
-  if (!v.C6) bad('card_empty', 409); return v;
+  if (!v.C6) bad('card_empty', 409); v.T5 = clsOf(v.T5, v.AL6); return v;
 }
 /** ดาวน์โหลดภาพมาแนบ ภาพจะได้ไม่หายตอนลิงก์เดิมหมดอายุ โหลดไม่ได้ = ใส่ลิงก์ตรง */
 async function picture(url) {
@@ -21,8 +23,8 @@ async function picture(url) {
   } catch { return null; }
 }
 /** ภาพของการ์ด: ลิงก์ที่กรอก > ภาพใน Sheet > ภาพเดิมบนการ์ด */
-async function dress(embed, v, img, old, look) {
-  const url = https(img) || https(v.C176); delete embed.image; if (!https(v.I176)) delete embed.thumbnail;
+async function dress(embed, v, img, old, look, keep) {
+  const url = https(img) || (keep && old?.embeds?.[0]?.image?.url ? '' : https(v.C176)); delete embed.image; if (!https(v.I176)) delete embed.thumbnail;
   if (url) { const file = look ? null : await picture(url); embed.image = { url: file ? 'attachment://' + file.name : url }; return { url, file, attachments: file ? [{ id: 0, filename: file.name }] : [] }; }
   const was = old?.embeds?.[0]?.image?.url || '', own = (old?.attachments || []).find(a => was && a.url.split('?')[0] === was.split('?')[0]);
   if (was) embed.image = { url: own && !look ? 'attachment://' + own.filename : was }; return { url: '', file: null };
@@ -41,6 +43,31 @@ export async function updateCard(env, user, thread, b) {
   await starter(env, thread, { method: 'PATCH', file: pic.file, body: { content, embeds: [embed], allowed_mentions: { parse: [] }, ...(pic.attachments ? { attachments: pic.attachments } : {}) } });
   let saved = true; try { await saveRow(env, row.page, { link: LINK(id), cls: v.T5, type, img: https(b.img) || undefined }); } catch { saved = false; }
   return { ok: true, saved, name: v.C6 };
+}
+
+/** ให้การ์ดและทะเบียนตรงกับ Sheet โดยไม่ต้องมีคนกด ภาพบนการ์ดคงเดิม / การ์ดแก้ไม่ได้ถาวร (4xx) ก็ยังแก้ทะเบียน สะดุดชั่วคราว = โยนออกไป รอบหน้าลองใหม่ */
+async function matchRow(env, row, v) {
+  const type = v.is21 ? 'GSheet 2.1' : row.type || 'Sheet เก่า'; let card = true;
+  try {
+    const m = await starter(env, row.thread), embed = headerEmbed(v, row.sheet), pic = await dress(embed, v, '', m, false, true), content = cardText(env, row.thread, m.content, type); if (content.length > 2000) bad('card_long', 409);
+    await starter(env, row.thread, { method: 'PATCH', file: pic.file, body: { content, embeds: [embed], allowed_mentions: { parse: [] }, ...(pic.attachments ? { attachments: pic.attachments } : {}) } });
+  } catch (e) { if (e.code !== 'card_long' && !(e.more?.http >= 400 && e.more.http < 500 && e.more.http !== 429)) throw e; card = false; }
+  await saveRow(env, row.page, { link: row.link, cls: v.T5, type, card }); return card ? 'changed' : 'row_only';
+}
+const usable = r => r.thread && r.sheet && r.name && r.type !== 'D&D Beyond' && !/^retired$/i.test(r.status);
+/** หลังอัปเวล Rebuild ย้อนกลับ หรืออัปเดต Sheet ในเว็บ: พลาดก็ไม่ทำให้การบันทึกล้ม รอบตรวจจะตามแก้ให้ */
+export async function followSheet(env, thread) {
+  try { const row = (await registry(env, true)).find(r => r.thread === thread); if (!row || !usable(row)) return 'skip'; return await matchRow(env, row, await cells(env, row.sheet)); } catch (e) { console.error('follow ' + (e.code || e.message)); return e.code || 'server'; }
+}
+/** รอบตรวจ: คนที่แก้ Level ใน Sheet เอง อ่านรอบละ 15 ตัว แก้ไม่เกิน 4 ตัว (Cloudflare ให้เรียกออกนอก 50 ครั้งต่อรอบ) */
+const LOOK = 15, FIX = 4;
+export async function followAll(env, part = 0) {
+  const rows = (await registry(env, true)).filter(usable), parts = Math.max(1, Math.ceil(rows.length / LOOK)), at = part % parts, list = []; let n = 0;
+  for (const row of rows.slice(at * LOOK, at * LOOK + LOOK)) {
+    let res; try { const v = await cells(env, row.sheet); res = !v.T5 || v.T5 === row.cls.replace(/\s+/g, ' ') ? 'same' : n >= FIX ? 'later' : (n++, await matchRow(env, row, v)); } catch (e) { res = e.code || 'server'; }
+    if (res !== 'same') console.log('follow ' + row.thread + ' ' + res); list.push({ thread: row.thread, res });
+  }
+  return { list, parts };
 }
 
 /** เปิดโพสต์ให้ตัวละครใหม่ที่ผ่านการตรวจ (DM) b = { link, uid, player, img?, look?, thread? } thread = โพสต์เปิดไปแล้วแต่ลงทะเบียนไม่สำเร็จ ทำต่อจากเดิม */
