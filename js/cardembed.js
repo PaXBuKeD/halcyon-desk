@@ -50,19 +50,19 @@ export const FORUM_TAGS = {
   },
   gender: { Male: '1577891147186049074', Female: '1577891223950336172' },
 };
+/** "Heroic Sorcerer 5 Paladin 2" หรือ "Wizard 5 / Rogue 1" -> [{ name, lvl }] เรียงจาก Level มาก ชื่อ Class คือคำสุดท้ายก่อนตัวเลข name ว่าง = ไม่ใช่ Class ที่มี Tag */
+export function classParts(text) {
+  return [...String(text || '').matchAll(/([^\d/]+)(\d+)/g)].map(([, t, n]) => ({ name: (t.match(new RegExp(`\\b(${Object.keys(FORUM_TAGS.cls).join('|')})\\b`, 'gi')) || []).map((x) => x[0].toUpperCase() + x.slice(1).toLowerCase()).at(-1) || '', lvl: Number(n) }))
+    .sort((a, b) => b.lvl - a.lvl);
+}
+/** Tag ของ Tier ตามด้วย Class จาก Level มากไปน้อย / อ่าน Level หรือ Class ไม่ออก = [] */
+export function levelTags(text) {
+  const parts = classParts(text), total = parts.reduce((s, p) => s + p.lvl, 0), cls = [...new Set(parts.filter((p) => p.name && p.lvl).map((p) => FORUM_TAGS.cls[p.name]))];
+  return cls.length && total <= 20 ? [FORUM_TAGS.tier[total <= 4 ? 0 : total <= 10 ? 1 : total <= 16 ? 2 : 3], ...cls] : [];
+}
 export function forumTags(cells) {
-  const parts = String(cells.T5 || '').split('/').map((x) => x.trim()).filter(Boolean)
-    .map((x) => ({ name: Object.keys(FORUM_TAGS.cls).find((c) => new RegExp(`\\b${c}\\b`, 'i').test(x)) || '', lvl: Number((x.match(/(\d+)\D*$/) || [0, 0])[1]) }));
-  const total = parts.reduce((s, p) => s + p.lvl, 0);
-  const tags = [];
-  if (total) tags.push(FORUM_TAGS.tier[total <= 4 ? 0 : total <= 10 ? 1 : total <= 16 ? 2 : 3]);
+  const [tier, ...cls] = levelTags(cells.T5);
   const g = String(cells.C150 || '').trim().toLowerCase();
   const gid = /^(female|woman|หญิง)/.test(g) ? FORUM_TAGS.gender.Female : /^(male|man|ชาย)/.test(g) ? FORUM_TAGS.gender.Male : '';
-  if (gid) tags.push(gid);
-  for (const p of [...parts].sort((a, b) => b.lvl - a.lvl)) {
-    const k = Object.keys(FORUM_TAGS.cls).find((c) => c.toLowerCase() === p.name.toLowerCase());
-    const id = k && FORUM_TAGS.cls[k];
-    if (id && !tags.includes(id) && tags.length < 5) tags.push(id);
-  }
-  return tags;
+  return [tier, gid, ...cls].filter(Boolean).slice(0, 5);
 }

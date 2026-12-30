@@ -26,6 +26,8 @@ LIVE = "on"
 BUG_CHANNEL = "1576893796879437926" # ห้องแจ้งบั๊ก
 # "on" = ตรวจการ์ดหัวโพสต์ทุก 10 นาที รอบละ 20 ใบ ตัวละครที่ยังไม่มีลิงก์เว็บนี้จะถูกใส่ให้ ไม่ว่า Sheet รุ่นไหน
 CARD_LINKS = "on"
+# "on" = Tag Tier และ Class ของโพสต์ตัวละครเปลี่ยนตามทะเบียนทุก 10 นาที, "dry" = ดูอย่างเดียว, อย่างอื่น = ปิด
+FORUM_TAGS = "dry"
 
 [triggers]
 # อันที่สอง: ตรวจว่า Class และ Level ในทะเบียนกับการ์ดตรงกับ Sheet (FOLLOW ใน worker/worker.js)
@@ -36,3 +38,9 @@ crons = ["*/10 * * * *", "5-59/10 * * * *"]
 binding = "ATLAS_NOTES"
 database_name = "halcyon-bastion"
 database_id = "76c1ace6-b57d-41d3-8fd9-d6b83e5a5e7a"
+
+# บอทน้อง Dude (โค้ดไม่ได้อยู่ใน repo นี้) เป็นคนแก้ Tag ของโพสต์ ช่องนี้เรียกจากอินเทอร์เน็ตไม่ได้
+[[services]]
+binding = "DUDE"
+service = "session-signup"
+entrypoint = "ForumTags"

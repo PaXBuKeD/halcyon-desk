@@ -16,6 +16,7 @@ import * as AT from './atlas.js';
 import * as CAL from './calendar.js';
 import * as CX from './codex.js';
 import { updateCard, newPost, followSheet, followAll } from './card.js';
+import { followTags } from './tags.js';
 import { rebuildText } from '../js/rebuildtext.js';
 import { tradePlan, tradeText, coinText, stamp, plain } from '../js/trade.js';
 import { levelText, undoText } from '../js/leveltext.js';
@@ -362,4 +363,9 @@ async function handle(req, env) {
   }
 }
 const FOLLOW = '5-59/10 * * * *'; // ตรงกับ wrangler.toml
-export default { fetch: handle, scheduled: (e, env, ctx) => ctx.waitUntil(e.cron === FOLLOW ? followAll(env, Math.floor((e.scheduledTime || 0) / 6e5)) : env.CARD_LINKS === 'on' ? linkCards(env, { part: Math.floor((e.scheduledTime || 0) / 6e5) }) : Promise.resolve()), _sign: sign, _forget: forget };
+/** รอบตรวจการ์ด แล้วตรวจ Tag ของโพสต์ (อยู่รอบนี้เพราะรอบ FOLLOW ใช้โควตาเรียกออกนอกเกือบเต็ม) อย่างหนึ่งพลาดไม่กระทบอีกอย่าง */
+async function links(e, env) {
+  if (env.CARD_LINKS === 'on') await linkCards(env, { part: Math.floor((e.scheduledTime || 0) / 6e5) }).catch(x => console.error('links ' + (x.code || x.message)));
+  await followTags(env).catch(x => console.error('tags ' + (x.code || x.message)));
+}
+export default { fetch: handle, scheduled: (e, env, ctx) => ctx.waitUntil(e.cron === FOLLOW ? followAll(env, Math.floor((e.scheduledTime || 0) / 6e5)) : links(e, env)), _sign: sign, _forget: forget };
