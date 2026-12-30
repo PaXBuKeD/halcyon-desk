@@ -107,3 +107,9 @@ Worker ใส่ลิงก์เว็บนี้ในการ์ดขอ�
 - **ห้ามลบหรือเปลี่ยน webhook ของ forum ตัวละคร** Discord ให้แก้การ์ดได้เฉพาะ webhook ตัวที่โพสต์การ์ดนั้น เปลี่ยนแล้วการ์ดเดิมทุกใบจะแก้ไม่ได้
 - กันบันทึกพร้อมกัน: `locked` ใน `worker/history.js` (ตาราง desk_lock) ทำทีละคนต่อ Sheet / เรียก Google และ Notion ผ่าน `worker/net.js` มีเวลาจำกัดและลองใหม่เมื่อสะดุด / เขียนแล้ว Google ตอบ 5xx อ่านกลับก่อนบอกว่าไม่สำเร็จ
 - วาดหน้าใหม่ด้วย `swap` ใน `js/redraw.js` แก้เฉพาะส่วนที่ต่าง โฟกัสและคลิกไม่หลุด ใช้กับกล่องที่ดักเหตุการณ์ที่ตัวกล่องเท่านั้น / `call` ใน `js/api.js` เลิกรอเมื่ออ่านเกิน 60 วินาทีหรือบันทึกเกิน 150 วินาที และแจ้งแท็บอื่นด้วย localStorage `hd_saved`
+
+## Tag ของโพสต์ในฟอรัมตัวละคร
+- ทุก 10 นาที `worker/tags.js` เทียบ Class และ Level ในทะเบียน Notion กับ Tag ของทุกโพสต์ แล้วให้บอทน้อง Dude (Worker `session-signup` ช่อง `ForumTags` ผ่าน service binding `DUDE`) แก้ให้ตรง เพราะ webhook แก้ Tag ของโพสต์เดิมไม่ได้
+- แตะแค่ Tag Tier กับ Class ไม่ใส่ Retire ให้ เกิน 5 Tag ตัด Class ที่ Level น้อยสุดออก แก้ไม่เกิน 8 โพสต์ต่อรอบ Tag เดิมจดไว้ในตาราง `tag_log` ของ D1 `session-signup`
+- ปิดหรือดูอย่างเดียว: `FORUM_TAGS` ใน wrangler.toml / ทดสอบ: `node tests/tags.mjs /ที่อยู่/worker.js` (โค้ดของบอทไม่ได้อยู่ใน repo นี้)
+- ห้ามลบ Worker `session-signup` หรือช่อง `ForumTags` ในนั้นก่อนเอา binding ออก ไม่อย่างนั้น Worker นี้ deploy ไม่ผ่าน
