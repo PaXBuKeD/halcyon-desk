@@ -45,10 +45,9 @@ export const cardFile = m => { const f = /^https:\/\/(?:cdn|media)\.discordapp\.
 /** ภาพขึ้นสองครั้ง: embed ชี้ไฟล์แนบด้วยลิงก์ตรง Discord จึงโชว์ไฟล์นั้นแยกอีกใบ แก้ด้วยการชี้เป็น attachment:// */
 const bare = u => String(u || '').split('?')[0].replace('media.discordapp.net', 'cdn.discordapp.com');
 export const twice = m => !!cardFile(m) && (m.attachments || []).some(a => bare(a.url) === bare(m.embeds[0].image.url));
-const FIRST = '1580565796587839508'; // ลองกับการ์ดเดียวก่อน (Lysenne ของ Pax) ผ่านแล้วเอาออก
 /** ใส่ลิงก์ในการ์ด และเก็บภาพที่ขึ้นสองครั้งให้เหลือใบเดียว: ไม่มีอะไรต้องแก้ = ไม่แตะ / dry = ดูอย่างเดียว */
 export async function linkCard(env, thread, dry, type) {
-  const m = await starter(env, thread), content = withLink(env, thread, relabel(env, thread, m.content), type), dup = twice(m) && thread === FIRST; if (content === (m.content || '').trim() && !dup) return 'same';
+  const m = await starter(env, thread), content = withLink(env, thread, relabel(env, thread, m.content), type), dup = twice(m); if (content === (m.content || '').trim() && !dup) return 'same';
   if (content.length > 2000) bad('card_long', 409); if (dry) return { from: m.content, to: content, embeds: (m.embeds || []).length, files: (m.attachments || []).length, twice: dup };
   const embeds = dup && m.embeds.map((e, i) => (i ? e : { ...e, image: { url: 'attachment://' + cardFile(m) } }));
   const n = await starter(env, thread, { method: 'PATCH', body: { content, ...(dup ? { embeds } : {}), allowed_mentions: { parse: [] } } });
