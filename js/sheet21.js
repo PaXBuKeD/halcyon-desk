@@ -35,6 +35,13 @@ export function notesOf(sheets) {
   return out;
 }
 const letter = n => { let t = ''; while (n > 0) { n--; t = String.fromCharCode(65 + n % 26) + t; n = Math.floor(n / 26); } return t; };
+/** บรรทัดท้ายโน้ตของ Spell ที่เปลี่ยนตอน Rest บอกว่าได้จากอะไร (ช่องพื้นเทาอย่างเดียวบอกไม่ได้) เช่น "Spell จาก Occultist" */
+export const givenBy = note => (/(?:^|\n)(?:Spell|Cantrip) จาก (.+?)\s*$/.exec(note || '') || [])[1] || '';
+/** โน้ตที่มีบรรทัดนั้น ชื่อช่องพร้อมแท็บ เช่น 'Additional!D21' */
+export function givenNotes(sheets) {
+  const out = {}; for (const s of sheets || []) for (const d of s.data || []) (d.rowData || []).forEach((row, i) => (row.values || []).forEach((v, j) => { if (givenBy(v.note)) out[`${s.properties.title}!${letter((d.startColumn || 0) + j + 1)}${(d.startRow || 0) + i + 1}`] = v.note; }));
+  return out;
+}
 /** ผลจาก spreadsheets.get → Set ของช่องพื้นเทา เช่น 'v2.1!D100' */
 export function greyCells(sheets) {
   const out = new Set();

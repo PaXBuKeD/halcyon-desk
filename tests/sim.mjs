@@ -5,7 +5,7 @@ import { build21Payload } from '../js/rules/sheet21.js';
 import { computeEquipment } from '../js/rules/equip.js';
 import { spellLayout } from '../js/rules/sheet.js';
 import { featureGroups } from '../js/rules/sheetv4.js';
-import { parseSheet } from '../js/sheet21.js';
+import { parseSheet, givenBy } from '../js/sheet21.js';
 import { setCell, grid } from '../js/sample.js';
 import { stateOf } from '../js/levelup.js';
 import { asksOf } from '../js/levelasks.js';
@@ -22,7 +22,7 @@ const AB = ['str', 'dex', 'con', 'int', 'wis', 'cha'], SCORE = { str: ['C15', 'C
 /** Sheet จำลอง: ช่องที่เป็นสูตรคิดใหม่จาก st */
 function calc(T, d) { const p = (a, v) => setCell(T.tabs, 'v2.1!' + a, v); p('AR59', '▽ web: x'); p('AL6', d.level); p('U16', d.hp.total); for (const k of AB) { p(SCORE[k][0], d.ab[k].total); p(SCORE[k][1], d.ab[k].mod); } R.SKILLS.forEach((s, i) => p('J' + (25 + i), s.name)); p('R45', 'Common'); p('H14', d.pb); }
 const read = T => { const s = parseSheet(T.tabs, T.grey); s.notes = T.notes; return s; };
-function write(T, changes) { const seen = new Set(); for (const c of changes) { assert(!seen.has(c.cell), 'ช่องซ้ำ ' + c.cell); seen.add(c.cell); const [, tab, a] = /^(.+)!(.+)$/.exec(c.cell); if (c.from !== null) { const m = /^([A-Z]+)(\d+)$/.exec(a), col = [...m[1]].reduce((n, q) => n * 26 + q.charCodeAt(0) - 64, 0); assert.equal(String(T.tabs[tab]?.[m[2] - 1]?.[col - 1] ?? '').trim(), String(c.from ?? '').trim(), 'ค่าเดิมไม่ตรง ' + c.cell); } setCell(T.tabs, c.cell, c.to); if (c.fill) T.grey[c.fill === 'grey' ? 'add' : 'delete'](c.cell); if (c.note !== undefined && tab === 'v2.1') { if (c.note) T.notes[a] = c.note; else delete T.notes[a]; } } }
+function write(T, changes) { const seen = new Set(); for (const c of changes) { assert(!seen.has(c.cell), 'ช่องซ้ำ ' + c.cell); seen.add(c.cell); const [, tab, a] = /^(.+)!(.+)$/.exec(c.cell); if (c.from !== null) { const m = /^([A-Z]+)(\d+)$/.exec(a), col = [...m[1]].reduce((n, q) => n * 26 + q.charCodeAt(0) - 64, 0); assert.equal(String(T.tabs[tab]?.[m[2] - 1]?.[col - 1] ?? '').trim(), String(c.from ?? '').trim(), 'ค่าเดิมไม่ตรง ' + c.cell); } setCell(T.tabs, c.cell, c.to); if (c.fill) T.grey[c.fill === 'grey' ? 'add' : 'delete'](c.cell); if (c.note !== undefined) { if (givenBy(c.note)) T.notes[c.cell] = c.note; else delete T.notes[c.cell]; } if (c.note !== undefined && tab === 'v2.1') { if (c.note) T.notes[a] = c.note; else delete T.notes[a]; } } }
 function fresh(st, gear = false) {
   const d = R.derive(db, st), P = build21Payload(db, st, d, gear ? computeEquipment(db, st, d) : null), T = { tabs: { 'v2.1': [], Additional: [], Inventory: grid({ D12: 500 }) }, grey: new Set(), notes: {} };
   for (const [tab, cells] of Object.entries(P.cells)) for (const [a, v] of Object.entries(cells || {})) if (T.tabs[tab]) setCell(T.tabs, `${tab}!${a}`, v);

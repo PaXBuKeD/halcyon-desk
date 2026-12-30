@@ -181,8 +181,8 @@ export function restPlan(db, sheet, m, p) {
   }
   (m.gifts || []).forEach((g, i) => { const n = p.gifts?.[i] ?? g.row.name; if (norm(n) === norm(g.row.name)) return; const s = spell(n); if (!s || !g.pick.includes(s)) { stop.push(`${n} ไม่อยู่ในรายชื่อที่ ${g.label} เลือกได้`); return; }
     if (p.on.has(norm(n)) || p.cantrips.some(c => norm(c) === norm(n)) || p.gifts.some((x, j) => j !== i && norm(x) === norm(n)) || gets.has(norm(n)) || sheet.spells.some(x => (x.always || !x.lv) && x !== g.row && norm(x.name) === norm(n) && !(m.cantrips?.rows || []).includes(x))) { stop.push(`${s.name} มีอยู่แล้ว เลือกบทอื่นให้ ${g.label}`); return; }
-    const own = sheet.spells.find(x => x.lv && !x.always && x !== g.row && norm(x.name) === norm(n)); let to = g.row;
-    if (s.level !== g.row.lv) { to = free(s.level); if (!to) { stop.push(`ช่อง Spell Level ${s.level} ใน Sheet เต็ม ใส่ ${s.name} ไม่ได้`); return; } put(g.row.tab, g.row.cell, g.row.name, '', { note: '', fill: 'none' }); put(g.row.tab, g.row.box, g.row.raw, 0, { fill: 'none' }); put(to.tab, to.cell, '', s.name, { note: spellNote(s), fill: 'grey' }); put(to.tab, to.box, null, 1, { fill: 'grey' }); } else put(to.tab, to.cell, g.row.name, s.name, { note: spellNote(s) });
+    const own = sheet.spells.find(x => x.lv && !x.always && x !== g.row && norm(x.name) === norm(n)), note = `${spellNote(s)}\n\n${g.label}`; let to = g.row; // บรรทัดท้ายบอกที่มา ครั้งหน้าอ่านด้วย givenBy
+    if (s.level !== g.row.lv) { to = free(s.level); if (!to) { stop.push(`ช่อง Spell Level ${s.level} ใน Sheet เต็ม ใส่ ${s.name} ไม่ได้`); return; } put(g.row.tab, g.row.cell, g.row.name, '', { note: '', fill: 'none' }); put(g.row.tab, g.row.box, g.row.raw, 0, { fill: 'none' }); put(to.tab, to.cell, '', s.name, { note, fill: 'grey' }); put(to.tab, to.box, null, 1, { fill: 'grey' }); } else put(to.tab, to.cell, g.row.name, s.name, { note });
     if (own) warn.push(`${s.name} มีอีกช่องใน Sheet อยู่แล้ว`); diff.push({ kind: g.label, del: g.row.name, add: s.name }); late(g.label + ' ', 1); });
   if (m.mastery) {
     const M = m.mastery; let k = 0;

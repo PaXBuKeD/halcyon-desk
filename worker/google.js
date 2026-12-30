@@ -3,7 +3,7 @@ import { Err, bad } from './err.js';
 import { ask } from './net.js';
 import { hash } from './fhash.js';
 import { VERSION, LATEST } from './formulas.js';
-import { RANGES, COLOR_RANGES, FEATS, SIGN, greyCells, notesOf, colNum } from '../js/sheet21.js';
+import { RANGES, COLOR_RANGES, FEATS, SIGN, greyCells, notesOf, givenNotes, colNum } from '../js/sheet21.js';
 
 /** ป้ายในไฟล์ที่จดว่ากำลังอัปเดตจาก Sheet เก่าหรืออัปเดตแล้ว (worker/upgrade.js) */
 export const UPKEY = 'halcyonUpgrade';
@@ -54,7 +54,7 @@ export async function readTabs(env, id) {
 /** ช่องพื้นเทา = Spell ที่เตรียมไว้ตลอด และ Note ของรายการ Feature */
 export async function readGrey(env, id) {
   const j = await g(env, `${S(id)}?${q([...COLOR_RANGES, FEATS.range])}&fields=${encodeURIComponent('developerMetadata(metadataKey,metadataValue),sheets(properties.title,data(startRow,startColumn,rowData.values(note,userEnteredFormat.backgroundColor)))')}`);
-  const all = notesOf(j.sheets), notes = {}, up = (j.developerMetadata || []).find(m => m.metadataKey === UPKEY)?.metadataValue || ''; for (const [k, v] of Object.entries(all)) { const [, c, r] = /^([A-Z]+)(\d+)$/.exec(k); if (FEATS.cols.includes(c) && r >= FEATS.rows[0] && r <= FEATS.rows[1]) notes[k] = v; }
+  const all = notesOf(j.sheets), notes = givenNotes(j.sheets), up = (j.developerMetadata || []).find(m => m.metadataKey === UPKEY)?.metadataValue || ''; for (const [k, v] of Object.entries(all)) { const [, c, r] = /^([A-Z]+)(\d+)$/.exec(k); if (FEATS.cols.includes(c) && r >= FEATS.rows[0] && r <= FEATS.rows[1]) notes[k] = v; }
   return { grey: greyCells(j.sheets), notes, up: /"state":"busy"/.test(up) ? 'busy' : up ? 'done' : '' };
 }
 /** บัญชีบอทเป็น Editor ของไฟล์นี้หรือยัง (ดูอย่างเดียว ไม่เขียนอะไร) */
