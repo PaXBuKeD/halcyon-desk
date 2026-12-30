@@ -40,11 +40,20 @@ export async function starter(env, thread, init) {
     console.error(`card ${thread} ${r.status} ${j.code || ''}`); throw new Err(502, r.status === 404 ? 'card_not_ours' : 'post_failed', { http: r.status });
   }
 }
-/** ใส่ลิงก์ในการ์ด: มีอยู่แล้ว = ไม่แก้ / dry = ดูอย่างเดียว */
+/** ไฟล์แนบที่การ์ดใช้เป็นภาพ คืนชื่อไฟล์ / Discord ไม่บอกไฟล์นี้ใน attachments ตราบใดที่ embed ใช้อยู่ จึงต้องอ่านชื่อจากลิงก์ภาพ (ไฟล์ของห้องอื่นไม่นับ) */
+export const cardFile = m => { const f = /^https:\/\/(?:cdn|media)\.discordapp\.(?:com|net)\/attachments\/(\d+)\/\d+\/([^/?#]+)/.exec(m?.embeds?.[0]?.image?.url || ''); try { return f && (!m.channel_id || f[1] === m.channel_id) ? decodeURIComponent(f[2]) : ''; } catch { return ''; } };
+/** ภาพขึ้นสองครั้ง: embed ชี้ไฟล์แนบด้วยลิงก์ตรง Discord จึงโชว์ไฟล์นั้นแยกอีกใบ แก้ด้วยการชี้เป็น attachment:// */
+const bare = u => String(u || '').split('?')[0].replace('media.discordapp.net', 'cdn.discordapp.com');
+export const twice = m => !!cardFile(m) && (m.attachments || []).some(a => bare(a.url) === bare(m.embeds[0].image.url));
+const FIRST = '1580565796587839508'; // ลองกับการ์ดเดียวก่อน (Lysenne ของ Pax) ผ่านแล้วเอาออก
+/** ใส่ลิงก์ในการ์ด และเก็บภาพที่ขึ้นสองครั้งให้เหลือใบเดียว: ไม่มีอะไรต้องแก้ = ไม่แตะ / dry = ดูอย่างเดียว */
 export async function linkCard(env, thread, dry, type) {
-  const m = await starter(env, thread), content = withLink(env, thread, relabel(env, thread, m.content), type); if (content === (m.content || '').trim()) return 'same';
-  if (content.length > 2000) bad('card_long', 409); if (dry) return { from: m.content, to: content, embeds: (m.embeds || []).length, files: (m.attachments || []).length };
-  const n = await starter(env, thread, { method: 'PATCH', body: { content, allowed_mentions: { parse: [] } } }); return (n.attachments || []).length === (m.attachments || []).length && (n.embeds || []).length === (m.embeds || []).length ? 'added' : 'check';
+  const m = await starter(env, thread), content = withLink(env, thread, relabel(env, thread, m.content), type), dup = twice(m) && thread === FIRST; if (content === (m.content || '').trim() && !dup) return 'same';
+  if (content.length > 2000) bad('card_long', 409); if (dry) return { from: m.content, to: content, embeds: (m.embeds || []).length, files: (m.attachments || []).length, twice: dup };
+  const embeds = dup && m.embeds.map((e, i) => (i ? e : { ...e, image: { url: 'attachment://' + cardFile(m) } }));
+  const n = await starter(env, thread, { method: 'PATCH', body: { content, ...(dup ? { embeds } : {}), allowed_mentions: { parse: [] } } });
+  if ((n.embeds || []).length !== (m.embeds || []).length) return 'check'; if (dup) return cardFile(n) && !twice(n) ? 'untwinned' : 'check';
+  return (n.attachments || []).length === (m.attachments || []).length ? 'added' : 'check';
 }
 /** บรรทัดลิงก์แก้หัวโพสต์ ชื่อเดิม "อัปเดตการ์ดจาก Sheet" ผู้เล่นงงว่ามีไว้ทำอะไร จึงบอกด้วยว่าใช้ตอนไหน */
 export const editLine = (env, thread) => `✏️ [**แก้ไขหัวโพสต์และลิงก์ Sheet**](<${PAGE(env)}${thread}/card>) ใช้เมื่อ Level หรือภาพเปลี่ยน หรือย้ายไป Sheet ใหม่`;

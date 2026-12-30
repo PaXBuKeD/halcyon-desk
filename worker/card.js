@@ -2,7 +2,7 @@
 import { bad, Err } from './err.js';
 import { g, S, q, maker } from './google.js';
 import { registry, saveRow, addRow } from './registry.js';
-import { starter, createPost, cardText } from './discord.js';
+import { starter, createPost, cardText, cardFile, twice } from './discord.js';
 import { headerEmbed, forumTags } from '../js/cardembed.js';
 import { sheetId, SIGN } from '../js/sheet21.js';
 const KEYS = ['AL6', 'C6', 'T5', 'T7', 'AJ11', 'C148', 'C150', 'AE5', 'F148', 'I148', 'L148', 'F150', 'I150', 'L150', 'C176', 'I176'];
@@ -26,8 +26,15 @@ async function picture(url) {
 async function dress(embed, v, img, old, look, keep) {
   const url = https(img) || (keep && old?.embeds?.[0]?.image?.url ? '' : https(v.C176)); delete embed.image; if (!https(v.I176)) delete embed.thumbnail;
   if (url) { const file = look ? null : await picture(url); embed.image = { url: file ? 'attachment://' + file.name : url }; return { url, file, attachments: file ? [{ id: 0, filename: file.name }] : [] }; }
-  const was = old?.embeds?.[0]?.image?.url || '', own = (old?.attachments || []).find(a => was && a.url.split('?')[0] === was.split('?')[0]);
-  if (was) embed.image = { url: own && !look ? 'attachment://' + own.filename : was }; return { url: '', file: null };
+  const was = old?.embeds?.[0]?.image?.url || '', own = cardFile(old);
+  if (was) embed.image = { url: own && !look ? 'attachment://' + own : was }; return { url: '', file: null, kept: own && !look ? was : '' };
+}
+/** แก้การ์ด ถ้าภาพเดิมหายหรือขึ้นสองครั้งหลังแก้ ให้แนบไฟล์เดิมใหม่แทน */
+async function put(env, thread, content, embed, pic) {
+  const send = (file, attachments) => starter(env, thread, { method: 'PATCH', file, body: { content, embeds: [embed], allowed_mentions: { parse: [] }, ...(attachments ? { attachments } : {}) } });
+  const n = await send(pic.file, pic.attachments); if (!pic.kept || (cardFile(n) && !twice(n))) return;
+  const file = await picture(pic.kept); console.error(`card ${thread} image ${file ? 'reattached' : 'check'}`); if (!file) return;
+  embed.image = { url: 'attachment://' + file.name }; await send(file, [{ id: 0, filename: file.name }]);
 }
 const usedBy = (rows, id, uid, thread) => rows.find(r => r.sheet === id && r.thread !== thread && (!uid || r.uid !== uid));
 
@@ -40,7 +47,7 @@ export async function updateCard(env, user, thread, b) {
   const v = await cells(env, id), m = await starter(env, thread), embed = headerEmbed(v, id), pic = await dress(embed, v, b.img, m, b.look);
   if (b.look) return { embed, name: v.C6, cls: v.T5, link: LINK(id), moved: id !== row.sheet };
   const type = v.is21 ? 'GSheet 2.1' : id === row.sheet && row.type ? row.type : 'Sheet เก่า', content = cardText(env, thread, m.content, type); if (content.length > 2000) bad('card_long', 409);
-  await starter(env, thread, { method: 'PATCH', file: pic.file, body: { content, embeds: [embed], allowed_mentions: { parse: [] }, ...(pic.attachments ? { attachments: pic.attachments } : {}) } });
+  await put(env, thread, content, embed, pic);
   let saved = true; try { await saveRow(env, row.page, { link: LINK(id), cls: v.T5, type, img: https(b.img) || undefined }); } catch { saved = false; }
   return { ok: true, saved, name: v.C6 };
 }
@@ -50,7 +57,7 @@ async function matchRow(env, row, v) {
   const type = v.is21 ? 'GSheet 2.1' : row.type || 'Sheet เก่า'; let card = true;
   try {
     const m = await starter(env, row.thread), embed = headerEmbed(v, row.sheet), pic = await dress(embed, v, '', m, false, true), content = cardText(env, row.thread, m.content, type); if (content.length > 2000) bad('card_long', 409);
-    await starter(env, row.thread, { method: 'PATCH', file: pic.file, body: { content, embeds: [embed], allowed_mentions: { parse: [] }, ...(pic.attachments ? { attachments: pic.attachments } : {}) } });
+    await put(env, row.thread, content, embed, pic);
   } catch (e) { if (e.code !== 'card_long' && !(e.more?.http >= 400 && e.more.http < 500 && e.more.http !== 429)) throw e; card = false; }
   await saveRow(env, row.page, { link: row.link, cls: v.T5, type, card }); return card ? 'changed' : 'row_only';
 }
