@@ -68,4 +68,5 @@ section.ccl{margin-top:28px}.ccl td,.ccl th{padding-right:16px}
 @media(max-width:760px),(max-height:560px){#top{position:static}html{scroll-padding-top:12px}}
 @media(max-width:560px){.beta{margin-left:0}}
 @media(max-width:400px){.stats{grid-template-columns:repeat(3,1fr)}.stats div:last-child{grid-column:1/-1}dt{overflow-wrap:anywhere}}
+.pi{content-visibility:auto;contain-intrinsic-size:auto 58px}
 .chips [data-on]{display:block;text-align:left}
