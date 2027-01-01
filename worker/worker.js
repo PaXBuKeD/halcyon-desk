@@ -16,7 +16,8 @@ import * as AT from './atlas.js';
 import * as CAL from './calendar.js';
 import * as CX from './codex.js';
 import { updateCard, newPost, followSheet, followAll } from './card.js';
-import { followTags } from './tags.js';
+import { followTags, lastTags } from './tags.js';
+import { ready as tagsReady } from './tagbot.js';
 import { rebuildText } from '../js/rebuildtext.js';
 import { tradePlan, tradeText, coinText, stamp, plain } from '../js/trade.js';
 import { levelText, undoText } from '../js/leveltext.js';
@@ -276,6 +277,7 @@ async function setup(env) {
     key: await one(async () => keyOf(env).client_email),
     sheets: await one(async () => (parseSheet(await readTabs(env, TEMPLATE)) ? 'อ่าน Sheet ต้นฉบับได้' : bad('not_21'))),
     tally: await one(() => hookInfo(env)),
+    tags: await one(async () => `แก้ Tag ในชื่อ ${await tagsReady(env)}`),
     rebuild: await one(async () => `รอตรวจ ${(await RB.pending(env)).length} คำขอ`),
     drive: await one(async () => (await fileInfo(env, TEMPLATE)).name),
     atlas: await one(async () => `${(await AT.places(env, true)).length} แห่ง`),
@@ -305,6 +307,7 @@ async function route(req, env, u, user) {
   if (p[0] === 'me') return { user: user ? { name: user.name, avatar: user.avatar, dm: !!user.dm } : null, bot: user ? keyOf(env).client_email : '' };
   if (req.method === 'GET' && p[0] === 'atlas' && !p[1]) return { list: await AT.places(env) }; // แผนที่เปิดดูได้โดยไม่ล็อกอิน
   if (req.method === 'GET' && p[0] === 'calendar' && !p[1]) return CAL.calendar(env, u.searchParams.get('week') || '', user?.dm ? user : null); // ผู้เล่นดูปฏิทินได้โดยไม่ล็อกอิน
+  if (req.method === 'GET' && p[0] === 'tags' && !p[1]) return { last: await lastTags(env) }; // ผลรอบล่าสุดของ Tag โพสต์ตัวละคร มีแค่จำนวน
   if (!user) bad('login', 401);
   if (p[0] === 'calendar' && !user.dm) bad('forbidden', 403);
   if (p[0] === 'atlas' && !user.dm) bad('forbidden', 403);
@@ -362,10 +365,11 @@ async function handle(req, env) {
     console.error(e && e.stack); return json({ error: 'server' }, 500);
   }
 }
-const FOLLOW = '5-59/10 * * * *'; // ตรงกับ wrangler.toml
-/** รอบตรวจการ์ด แล้วตรวจ Tag ของโพสต์ (อยู่รอบนี้เพราะรอบ FOLLOW ใช้โควตาเรียกออกนอกเกือบเต็ม) อย่างหนึ่งพลาดไม่กระทบอีกอย่าง */
-async function links(e, env) {
-  if (env.CARD_LINKS === 'on') await linkCards(env, { part: Math.floor((e.scheduledTime || 0) / 6e5) }).catch(x => console.error('links ' + (x.code || x.message)));
-  await followTags(env).catch(x => console.error('tags ' + (x.code || x.message)));
-}
-export default { fetch: handle, scheduled: (e, env, ctx) => ctx.waitUntil(e.cron === FOLLOW ? followAll(env, Math.floor((e.scheduledTime || 0) / 6e5)) : links(e, env)), _sign: sign, _forget: forget };
+const FOLLOW = '5-59/10 * * * *', TAGS = '8-59/10 * * * *'; // ตรงกับ wrangler.toml
+/** Tag แยกรอบของตัวเอง เพราะ Cloudflare จำกัดจำนวนคำขอออกนอกต่อรอบ */
+const jobs = {
+  [FOLLOW]: (e, env) => followAll(env, Math.floor((e.scheduledTime || 0) / 6e5)),
+  [TAGS]: (e, env) => followTags(env).catch(x => console.error('tags ' + (x.more?.why || x.code || x.message))),
+};
+const links = (e, env) => (env.CARD_LINKS === 'on' ? linkCards(env, { part: Math.floor((e.scheduledTime || 0) / 6e5) }).catch(x => console.error('links ' + (x.code || x.message))) : null);
+export default { fetch: handle, scheduled: (e, env, ctx) => ctx.waitUntil(Promise.resolve((jobs[e.cron] || links)(e, env))), _sign: sign, _forget: forget };

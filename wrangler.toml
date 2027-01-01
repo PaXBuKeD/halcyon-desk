@@ -31,7 +31,8 @@ FORUM_TAGS = "on"
 
 [triggers]
 # อันที่สอง: ตรวจว่า Class และ Level ในทะเบียนกับการ์ดตรงกับ Sheet (FOLLOW ใน worker/worker.js)
-crons = ["*/10 * * * *", "5-59/10 * * * *"]
+# อันที่สาม: Tag ของโพสต์ตัวละคร (TAGS ใน worker/worker.js)
+crons = ["*/10 * * * *", "5-59/10 * * * *", "8-59/10 * * * *"]
 
 # โน้ตลับของ DM และประวัติการแก้ของ Halcyon Atlas (ตาราง atlas_notes, atlas_log) และสมุดบันทึก DM (ตาราง codex_) ใช้ฐาน D1 เดียวกับ Halcyon Bastion
 [[d1_databases]]
@@ -39,7 +40,7 @@ binding = "ATLAS_NOTES"
 database_name = "halcyon-bastion"
 database_id = "76c1ace6-b57d-41d3-8fd9-d6b83e5a5e7a"
 
-# บอทน้อง Dude (โค้ดไม่ได้อยู่ใน repo นี้) เป็นคนแก้ Tag ของโพสต์ ช่องนี้เรียกจากอินเทอร์เน็ตไม่ได้
+# ชั่วคราว: Tag ของโพสต์เป็นงานของ Tally (secret BOT_TOKEN) บอทน้อง Dude ทำแทนเฉพาะตอนที่ Tally ยังไม่พร้อม เอาช่องนี้ออกเมื่อ Tally รับช่วงแล้ว
 [[services]]
 binding = "DUDE"
 service = "session-signup"

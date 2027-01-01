@@ -32,7 +32,7 @@
 ## ส่วน B: Worker (Cloudflare)
 
 1. Workers & Pages → Create → เลือก repo `halcyon-desk` ช่อง Build command **เว้นว่าง** แล้ว Deploy (ถ้าไม่เห็น repo ต้องเพิ่มสิทธิ์ให้แอป Cloudflare ใน GitHub ก่อน) ค่าที่ไม่ลับอยู่ใน `wrangler.toml` แล้ว
-2. หน้า Worker → Settings → Variables and Secrets เพิ่ม 4 ค่า ชนิด **Secret**
+2. หน้า Worker → Settings → Variables and Secrets เพิ่มค่าในตาราง ชนิด **Secret**
 
 | ชื่อ | ค่า |
 |---|---|
@@ -41,6 +41,7 @@
 | `NOTION_TOKEN` | ค่าเดียวกับ `NOTION_TOKEN` ใน Script properties ของ Tally |
 | `GOOGLE_KEY` | เปิดไฟล์ .json จากส่วน A ด้วย Notepad คัดลอก**ทั้งหมด**มาวาง |
 | `DISCORD_WEBHOOK` | ลิงก์ Webhook ของ Tally ใน forum ตัวละคร (ตัวเดียวกับที่ Worker "tally" ใช้) ไม่ใส่ = ซื้อขายได้แต่ต้องคัดลอกข้อความไปโพสต์เอง |
+| `BOT_TOKEN` | Token ของบอท **Tally** ใช้แก้ Tag ของโพสต์ตัวละคร (ดูหัวข้อ Tag ด้านล่าง) |
 
 **ข้อควรระวัง:** ถ้ากด Reset Secret ใน Discord ค่าเก่าจะใช้ไม่ได้ทันที ต้องนำค่าใหม่ไปใส่ใน Worker `halcyon-bastion` ด้วย ไม่อย่างนั้นเว็บ Bastion จะล็อกอินไม่ได้
 
@@ -109,7 +110,9 @@ Worker ใส่ลิงก์เว็บนี้ในการ์ดขอ�
 - วาดหน้าใหม่ด้วย `swap` ใน `js/redraw.js` แก้เฉพาะส่วนที่ต่าง โฟกัสและคลิกไม่หลุด ใช้กับกล่องที่ดักเหตุการณ์ที่ตัวกล่องเท่านั้น / `call` ใน `js/api.js` เลิกรอเมื่ออ่านเกิน 60 วินาทีหรือบันทึกเกิน 150 วินาที และแจ้งแท็บอื่นด้วย localStorage `hd_saved`
 
 ## Tag ของโพสต์ในฟอรัมตัวละคร
-- ทุก 10 นาที `worker/tags.js` เทียบ Class และ Level ในทะเบียน Notion กับ Tag ของทุกโพสต์ แล้วให้บอทน้อง Dude (Worker `session-signup` ช่อง `ForumTags` ผ่าน service binding `DUDE`) แก้ให้ตรง เพราะ webhook แก้ Tag ของโพสต์เดิมไม่ได้
-- แตะแค่ Tag Tier กับ Class ไม่ใส่ Retire ให้ เกิน 5 Tag ตัด Class ที่ Level น้อยสุดออก แก้ไม่เกิน 8 โพสต์ต่อรอบ Tag เดิมจดไว้ในตาราง `tag_log` ของ D1 `session-signup`
-- ปิดหรือดูอย่างเดียว: `FORUM_TAGS` ใน wrangler.toml / ทดสอบ: `node tests/tags.mjs /ที่อยู่/worker.js` (โค้ดของบอทไม่ได้อยู่ใน repo นี้)
-- ห้ามลบ Worker `session-signup` หรือช่อง `ForumTags` ในนั้นก่อนเอา binding ออก ไม่อย่างนั้น Worker นี้ deploy ไม่ผ่าน
+- ทุก 10 นาที `worker/tags.js` เทียบ Class และ Level ในทะเบียน Notion กับ Tag ของทุกโพสต์ แล้วให้บอท Tally (`worker/tagbot.js`) แก้ให้ตรง เพราะ webhook แก้ Tag ของโพสต์เดิมไม่ได้
+- ต้องมี Secret `BOT_TOKEN` = Token ของแอป **Tally** (Token ของบอทตัวอื่นระบบไม่รับ) และบอทต้องมีสิทธิ์ View Channel, Read Message History, Manage Threads ในฟอรัมตัวละคร
+- ชั่วคราว: ถ้า Tally ยังไม่พร้อม น้อง Dude (Worker `session-signup` ช่อง `ForumTags` ผ่าน binding `DUDE`) ทำแทน ห้ามลบช่องนั้นก่อนเอา binding ออก ไม่อย่างนั้น Worker นี้ deploy ไม่ผ่าน
+- ใครแก้รอบล่าสุด: `GET /tags` ของ Worker ส่วนหน้าตรวจระบบในเว็บ DM บอกว่า Tally พร้อมหรือยัง
+- แตะแค่ Tag Tier กับ Class ไม่ใส่ Retire ให้ เกิน 5 Tag ตัด Class ที่ Level น้อยสุดออก แก้ไม่เกิน 8 โพสต์ต่อรอบ Tag เดิมจดไว้ในตาราง `desk_tags` ของ D1 `halcyon-bastion` (ก่อนย้ายมา Tally อยู่ใน `tag_log` ของ D1 `session-signup`)
+- ปิดหรือดูอย่างเดียว: `FORUM_TAGS` ใน wrangler.toml / ทดสอบ: `node tests/tags.mjs`
