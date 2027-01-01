@@ -16,8 +16,9 @@ export async function followTags(env) {
   for (const r of rows) if (!r.want.length) console.log('tags ' + r.thread + ' unreadable');
   const o = { manage: MANAGE, posts, dry: env.FORUM_TAGS === 'dry' }, j = await (by === 'tally' ? syncTags(env, o) : viaDude(env, o));
   for (const x of j.list) if (x.res !== 'same') console.log('tags ' + x.thread + ' ' + x.res);
+  let dude = ''; if (by === 'tally' && env.DUDE) dude = await viaDude(env, { ...o, dry: true }).then(() => 'ok', e => String(e.message).slice(0, 80)); // ชั่วคราว: Token ของน้อง Dude ยังใช้ได้ไหม (ดูอย่างเดียว)
   const sum = {}; for (const x of j.list) { const k = x.res.split(' ')[0]; sum[k] = (sum[k] || 0) + 1; }
-  if (env.ATLAS_NOTES) await (await tables(env)).prepare("INSERT OR REPLACE INTO desk_state (k, v) VALUES ('tags', ?)").bind(JSON.stringify({ by, why, at: Date.now(), sum })).run().catch(e => console.error('tags state ' + e.message));
+  if (env.ATLAS_NOTES) await (await tables(env)).prepare("INSERT OR REPLACE INTO desk_state (k, v) VALUES ('tags', ?)").bind(JSON.stringify({ by, why, dude, at: Date.now(), sum })).run().catch(e => console.error('tags state ' + e.message));
   return { by, ...j };
 }
 /** รอบล่าสุดใครแก้ Tag และได้ผลอย่างไร (จำนวนเท่านั้น ไม่มีชื่อ) */

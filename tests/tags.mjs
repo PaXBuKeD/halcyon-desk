@@ -33,7 +33,7 @@ await t('อ่าน Class และ Tier จากข้อความ', () =
   put(1, 'Druid 5', [T1, G, C.Druid]); put(2, 'Monk 3', [C.Monk, T1, F.retire]); put(3, 'Bard 1 Monk 2 Rogue 3 Wizard 4', [G, '999', T1]); put(4, 'Rogue 5', [T1, C.Rogue], true); put(5, 'ไม่มีเลข', [T1]);
   await t('dry ไม่แก้อะไร', async () => { const r = await run(); assert.equal(r[id(1)], 'would'); assert.equal(patches.length, 0); });
   await t('Tally ยังไม่พร้อม = น้อง Dude ทำแทน และจดว่าใครทำ', async () => {
-    const who = async () => { dudes = 0; await run(); const l = await lastTags(env); assert.equal(dudes, l.by === 'dude' ? 1 : 0); assert.equal(patches.length, 0); return l.by + l.why; };
+    const who = async () => { dudes = 0; await run(); const l = await lastTags(env); assert.equal(dudes, env.DUDE ? 1 : 0); assert.equal(patches.length, 0); return l.by + l.why; };
     assert.equal(await who(), 'tally'); env.BOT_TOKEN = ''; assert.equal(await who(), 'dudetags_token'); env.BOT_TOKEN = 'bad'; assert.equal(await who(), 'dudetags_token'); env.BOT_TOKEN = 't';
     bot.id = 'dude'; assert.equal(await who(), 'dudetags_token'); bot.id = 'tally'; bot.allow = 0n; assert.equal(await who(), 'dudetags_perm'); bot.perm = 8n; assert.equal(await who(), 'tally'); bot.perm = 0n; bot.allow = 1n << 34n;
     down = true; dudes = 0; await assert.rejects(run()); assert.equal(dudes, 0); down = false; const d = env.DUDE; delete env.DUDE; assert.equal(await who(), 'tally'); bot.allow = 0n; await assert.rejects(run()); bot.allow = 1n << 34n; env.DUDE = d;
