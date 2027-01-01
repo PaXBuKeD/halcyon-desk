@@ -11,7 +11,7 @@ await t('อ่าน Class และ Tier จากข้อความ', () =
 {
   const { DatabaseSync } = await import('node:sqlite'), sql = new DatabaseSync(':memory:');
   const stmt = (q, a = []) => ({ bind: (...b) => stmt(q, b), first: async () => sql.prepare(q).get(...a) ?? null, run: async () => sql.prepare(q).run(...a) }), DB = { prepare: q => stmt(q), batch: async l => { for (const s of l) await s.run(); } };
-  const id = i => '15800000000000000' + i, reg = {}, posts = {}; let patches = [], deny = '', dudes = 0, down = false;
+  const id = i => '15800000000000000' + i, reg = {}, posts = {}; let patches = [], deny = '', down = false;
   const bot = { id: 'tally', perm: 0n, allow: 1n << 34n, token: 'Bot t' }, see = String((1n << 10n) | (1n << 16n));
   const put = (i, cls, tags, archived = false, parent = 'forum') => { reg[id(i)] = cls; posts[id(i)] = { id: id(i), name: 'n' + i, parent_id: parent, applied_tags: tags, thread_metadata: { archived, archive_timestamp: '2026-12-01T00:00:00Z' } }; };
   globalThis.fetch = async (url, o = {}) => {
@@ -28,15 +28,14 @@ await t('อ่าน Class และ Tier จากข้อความ', () =
     if (p.thread_metadata.archived && b.archived !== false) return J({ code: 50083, message: 'Thread is archived' }, 400);
     patches.push(p.id); if (b.applied_tags) { assert(b.applied_tags.length <= 5); p.applied_tags = b.applied_tags; } if ('archived' in b) p.thread_metadata.archived = b.archived; return J(p);
   };
-  const env = { GUILD_ID: '77', CHARACTER_FORUM: 'forum', DISCORD_CLIENT_ID: 'tally', REGISTRY_DB: 'r', NOTION_TOKEN: 'n', BOT_TOKEN: 't', ATLAS_NOTES: DB, FORUM_TAGS: 'dry', DUDE: { fetch: async (u, o) => { dudes++; return Response.json({ list: JSON.parse(o.body).posts.map(p => ({ thread: p.thread, res: 'same' })) }); } } };
+  const env = { GUILD_ID: '77', CHARACTER_FORUM: 'forum', DISCORD_CLIENT_ID: 'tally', REGISTRY_DB: 'r', NOTION_TOKEN: 'n', BOT_TOKEN: 't', ATLAS_NOTES: DB, FORUM_TAGS: 'dry' };
   const { forget } = await import('../worker/registry.js'), run = async () => { forget(); patches = []; return Object.fromEntries((await followTags(env)).list.map(x => [x.thread, x.res])); }, G = F.gender.Male;
   put(1, 'Druid 5', [T1, G, C.Druid]); put(2, 'Monk 3', [C.Monk, T1, F.retire]); put(3, 'Bard 1 Monk 2 Rogue 3 Wizard 4', [G, '999', T1]); put(4, 'Rogue 5', [T1, C.Rogue], true); put(5, 'ไม่มีเลข', [T1]);
   await t('dry ไม่แก้อะไร', async () => { const r = await run(); assert.equal(r[id(1)], 'would'); assert.equal(patches.length, 0); });
-  await t('Tally ยังไม่พร้อม = น้อง Dude ทำแทน และจดว่าใครทำ', async () => {
-    const who = async () => { dudes = 0; await run(); const l = await lastTags(env); assert.equal(dudes, env.DUDE ? 1 : 0); assert.equal(patches.length, 0); return l.by + l.why; };
-    assert.equal(await who(), 'tally'); env.BOT_TOKEN = ''; assert.equal(await who(), 'dudetags_token'); env.BOT_TOKEN = 'bad'; assert.equal(await who(), 'dudetags_token'); env.BOT_TOKEN = 't';
-    bot.id = 'dude'; assert.equal(await who(), 'dudetags_token'); bot.id = 'tally'; bot.allow = 0n; assert.equal(await who(), 'dudetags_perm'); bot.perm = 8n; assert.equal(await who(), 'tally'); bot.perm = 0n; bot.allow = 1n << 34n;
-    down = true; dudes = 0; await assert.rejects(run()); assert.equal(dudes, 0); down = false; const d = env.DUDE; delete env.DUDE; assert.equal(await who(), 'tally'); bot.allow = 0n; await assert.rejects(run()); bot.allow = 1n << 34n; env.DUDE = d;
+  await t('ไม่มี Token, Token ของบอทอื่น หรือไม่มีสิทธิ์ = ไม่แก้ และจดเหตุ', async () => {
+    const why = async () => { await run().catch(() => 0); assert.equal(patches.length, 0); const l = await lastTags(env); return l.ok ? 'ok' : l.why; };
+    assert.equal(await why(), 'ok'); env.BOT_TOKEN = ''; assert.equal(await why(), 'tags_token'); env.BOT_TOKEN = 'bad'; assert.equal(await why(), 'tags_token'); env.BOT_TOKEN = 't';
+    bot.id = 'dude'; assert.equal(await why(), 'tags_token'); bot.id = 'tally'; bot.allow = 0n; assert.equal(await why(), 'tags_perm'); bot.perm = 8n; assert.equal(await why(), 'ok'); bot.perm = 0n; bot.allow = 1n << 34n; down = true; assert.equal(await why(), 'tags_discord'); down = false;
   });
   env.FORUM_TAGS = 'on';
   await t('เปลี่ยน Tier/Class คง Tag อื่น ตัด Class ที่ Level น้อย โพสต์ที่เก็บแล้วยังเก็บอยู่ อ่านไม่ออกไม่แตะ', async () => {

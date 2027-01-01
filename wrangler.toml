@@ -39,9 +39,3 @@ crons = ["*/10 * * * *", "5-59/10 * * * *", "8-59/10 * * * *"]
 binding = "ATLAS_NOTES"
 database_name = "halcyon-bastion"
 database_id = "76c1ace6-b57d-41d3-8fd9-d6b83e5a5e7a"
-
-# ชั่วคราว: Tag ของโพสต์เป็นงานของ Tally (secret BOT_TOKEN) บอทน้อง Dude ทำแทนเฉพาะตอนที่ Tally ยังไม่พร้อม เอาช่องนี้ออกเมื่อ Tally รับช่วงแล้ว
-[[services]]
-binding = "DUDE"
-service = "session-signup"
-entrypoint = "ForumTags"

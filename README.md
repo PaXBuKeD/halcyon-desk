@@ -112,7 +112,6 @@ Worker ใส่ลิงก์เว็บนี้ในการ์ดขอ�
 ## Tag ของโพสต์ในฟอรัมตัวละคร
 - ทุก 10 นาที `worker/tags.js` เทียบ Class และ Level ในทะเบียน Notion กับ Tag ของทุกโพสต์ แล้วให้บอท Tally (`worker/tagbot.js`) แก้ให้ตรง เพราะ webhook แก้ Tag ของโพสต์เดิมไม่ได้
 - ต้องมี Secret `BOT_TOKEN` = Token ของแอป **Tally** (Token ของบอทตัวอื่นระบบไม่รับ) และบอทต้องมีสิทธิ์ View Channel, Read Message History, Manage Threads ในฟอรัมตัวละคร
-- ชั่วคราว: ถ้า Tally ยังไม่พร้อม น้อง Dude (Worker `session-signup` ช่อง `ForumTags` ผ่าน binding `DUDE`) ทำแทน ห้ามลบช่องนั้นก่อนเอา binding ออก ไม่อย่างนั้น Worker นี้ deploy ไม่ผ่าน
-- ใครแก้รอบล่าสุด: `GET /tags` ของ Worker ส่วนหน้าตรวจระบบในเว็บ DM บอกว่า Tally พร้อมหรือยัง
+- ผลรอบล่าสุด: `GET /tags` ของ Worker ส่วนหน้าตรวจระบบในเว็บ DM บอกว่า Tally มี Token และสิทธิ์ครบหรือไม่
 - แตะแค่ Tag Tier กับ Class ไม่ใส่ Retire ให้ เกิน 5 Tag ตัด Class ที่ Level น้อยสุดออก แก้ไม่เกิน 8 โพสต์ต่อรอบ Tag เดิมจดไว้ในตาราง `desk_tags` ของ D1 `halcyon-bastion` (ก่อนย้ายมา Tally อยู่ใน `tag_log` ของ D1 `session-signup`)
 - ปิดหรือดูอย่างเดียว: `FORUM_TAGS` ใน wrangler.toml / ทดสอบ: `node tests/tags.mjs`
